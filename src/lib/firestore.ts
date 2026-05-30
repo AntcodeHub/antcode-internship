@@ -63,6 +63,47 @@ export const updateStudentProfile = async (userId: string, data: Partial<Student
   return updateDoc(docRef, data);
 };
 
+// Assessments
+export const getAssessments = async () => {
+  const collRef = collection(db, "assessments");
+  const querySnapshot = await getDocs(collRef);
+  return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Assessment));
+};
+
+export const submitAssessmentResult = async (userId: string, assessmentId: string, score: number, skillName: string) => {
+  // 1. Record the result
+  const resultsRef = collection(db, "assessment_results");
+  await addDoc(resultsRef, {
+    userId,
+    assessmentId,
+    score,
+    completedAt: Timestamp.now()
+  });
+
+  // 2. If passed (e.g., > 70%), verify the skill in student profile
+  if (score >= 70) {
+    const profileRef = doc(db, "student_profiles", userId);
+    const profileSnap = await getDoc(profileRef);
+    
+    if (profileSnap.exists()) {
+      const currentProfile = profileSnap.data() as StudentProfile;
+      const verifiedCertifications = currentProfile.verifiedCertifications || [];
+      
+      if (!verifiedCertifications.includes(skillName)) {
+        await updateDoc(profileRef, {
+          verifiedCertifications: [...verifiedCertifications, skillName]
+        });
+      }
+    }
+  }
+};
+
+export const getAssessmentResults = async (userId: string) => {
+  const q = query(collection(db, "assessment_results"), where("userId", "==", userId));
+  const querySnapshot = await getDocs(q);
+  return querySnapshot.docs.map(doc => doc.data());
+};
+
 // Applications
 export const applyForInternship = async (data: Omit<Application, 'id' | 'appliedAt'>) => {
   const collRef = collection(db, "applications");

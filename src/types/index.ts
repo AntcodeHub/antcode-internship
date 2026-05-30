@@ -13,13 +13,23 @@ export interface InternshipReadinessScore {
 export interface StudentProfile {
   userId: string;
   fullName: string;
+  username?: string;
   university: string;
   department: string;
   level: string;
   bio?: string;
   skills: string[];
-  projects: string[];
+  projects: {
+    title: string;
+    description: string;
+    link?: string;
+    github?: string;
+    tech: string[];
+  }[];
   profilePicture?: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
+  twitterUrl?: string;
   completionPercentage: number;
   readinessScore: InternshipReadinessScore;
   tier: ReputationTier;

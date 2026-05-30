@@ -22,17 +22,27 @@ import { logOut } from "@/lib/auth";
 const menuItems = [
   { icon: LayoutDashboard, label: "Overview", href: "/dashboard" },
   { icon: Sparkles, label: "AI Coach", href: "/dashboard/ai-coach" },
-  { icon: Target, label: "IRS Metrics", href: "/dashboard/irs" },
+  { icon: User, label: "My Profile", href: "/dashboard/settings" },
   { icon: Brain, label: "Assessments", href: "/dashboard/assessments" },
-  { icon: Users, label: "Team Projects", href: "/dashboard/teams" },
   { icon: Trophy, label: "Challenges", href: "/dashboard/challenges" },
   { icon: Briefcase, label: "Opportunities", href: "/internships" },
   { icon: FileText, label: "Applications", href: "/dashboard/applications" },
   { icon: Settings, label: "Settings", href: "/dashboard/settings" },
 ];
 
+import { useQuery } from "@tanstack/react-query";
+import { getStudentProfile } from "@/lib/firestore";
+import { useAppStore } from "@/store/use-app-store";
+
 export default function DashboardSidebar() {
   const pathname = usePathname();
+  const { user } = useAppStore();
+
+  const { data: profile } = useQuery({
+    queryKey: ["student-profile", user?.id],
+    queryFn: () => getStudentProfile(user?.id as string),
+    enabled: !!user?.id,
+  });
 
   return (
     <aside className="w-64 bg-surface border-r border-white/5 h-screen sticky top-0 flex flex-col pt-8">
@@ -67,7 +77,17 @@ export default function DashboardSidebar() {
         ))}
       </nav>
 
-      <div className="p-4 border-t border-white/5">
+      <div className="p-4 border-t border-white/5 space-y-2">
+        {profile?.username && (
+          <Link 
+            href={`/u/${profile.username}`}
+            target="_blank"
+            className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-xs font-bold uppercase tracking-widest text-primary hover:bg-primary/10 transition-all border border-primary/20 mb-2"
+          >
+            <ExternalLink size={16} />
+            <span>Public Portfolio</span>
+          </Link>
+        )}
         <button 
           onClick={logOut}
           className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"

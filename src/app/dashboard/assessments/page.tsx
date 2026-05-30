@@ -27,6 +27,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { calculateIRS, getReputationTier } from "@/lib/irs";
 
+import Link from "next/link";
+
 const ALL_ASSESSMENTS = [
   { 
     id: "react-eng", 
@@ -210,20 +212,18 @@ export default function AssessmentsPage() {
 
                 <CardFooter className="pt-0">
                   <Button 
+                    asChild={!locked && !completed}
                     disabled={locked || completed || mutation.isPending}
-                    onClick={() => mutation.mutate(test)}
                     className={`w-full font-bold h-12 rounded-xl transition-all ${
-                      completed ? "bg-white/5 text-muted-foreground" : "bg-primary text-white hover:bg-primary/90 shadow-lg shadow-primary/20"
+                      completed ? "bg-white/5 text-muted-foreground" : "bg-primary text-white hover:bg-primary/90 shadow-lg shadow-primary/10"
                     }`}
                   >
-                    {mutation.isPending && mutation.variables?.id === test.id ? (
-                      <Loader2 className="animate-spin" />
-                    ) : completed ? (
-                      "Already Verified"
+                    {completed ? (
+                      <span>Already Verified</span>
                     ) : locked ? (
-                      "Locked"
+                      <span>Locked</span>
                     ) : (
-                      "Start Assessment"
+                      <Link href={`/dashboard/assessments/${test.id}`}>Start Assessment</Link>
                     )}
                   </Button>
                 </CardFooter>

@@ -6,9 +6,12 @@ import { GraduationCap, Briefcase, User, Menu, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
+import { useAppStore } from "@/store/use-app-store";
+
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user } = useAppStore();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -42,14 +45,24 @@ export default function Navbar() {
         </div>
 
         <div className="hidden md:flex items-center gap-4">
-          <Link href="/auth/login">
-            <Button variant="ghost" className="hover:text-primary">Login</Button>
-          </Link>
-          <Link href="/auth/register">
-            <Button className="bg-primary hover:bg-primary/90 text-white rounded-full px-6">
-              Get Started
-            </Button>
-          </Link>
+          {user ? (
+            <Link href="/dashboard">
+              <Button className="bg-primary hover:bg-primary/90 text-white rounded-full px-6">
+                Dashboard
+              </Button>
+            </Link>
+          ) : (
+            <>
+              <Link href="/auth/login">
+                <Button variant="ghost" className="hover:text-primary">Login</Button>
+              </Link>
+              <Link href="/auth/register">
+                <Button className="bg-primary hover:bg-primary/90 text-white rounded-full px-6">
+                  Get Started
+                </Button>
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile Toggle */}

@@ -9,9 +9,12 @@ import {
   Calendar,
   Loader2,
   AlertCircle,
-  MapPin
+  MapPin,
+  ChevronRight,
+  MoreVertical,
+  Filter
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -20,6 +23,7 @@ import { getApplicationsForStudent, getInternshipById } from "@/lib/firestore";
 import { Application, Internship } from "@/types";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 
 const statusColors: Record<string, string> = {
   'Applied': 'bg-blue-500/10 text-blue-500 border-blue-500/20',
@@ -29,8 +33,11 @@ const statusColors: Record<string, string> = {
   'Rejected': 'bg-danger/10 text-danger border-danger/20',
 };
 
+const statuses = ['All', 'Applied', 'Interview', 'Accepted', 'Rejected'];
+
 export default function ApplicationsPage() {
   const { user } = useAppStore();
+  const [filter, setFilter] = useState('All');
 
   const { data: applications, isLoading: appsLoading } = useQuery({
     queryKey: ["applications", user?.id],
@@ -38,7 +45,6 @@ export default function ApplicationsPage() {
     enabled: !!user?.id,
   });
 
-  // Fetch internship details for each application
   const internshipQueries = useQueries({
     queries: (applications || []).map((app) => ({
       queryKey: ["internship", app.internshipId],
@@ -47,6 +53,8 @@ export default function ApplicationsPage() {
   });
 
   const isLoading = appsLoading || internshipQueries.some(q => q.isLoading);
+
+  const filteredApps = applications?.filter(app => filter === 'All' || app.status === filter);
 
   if (isLoading) {
     return (
@@ -61,7 +69,7 @@ export default function ApplicationsPage() {
       <div className="flex flex-col md:flex-row justify-between items-start gap-6">
         <div>
           <h1 className="text-4xl font-bold font-heading tracking-tight text-gradient">Application Tracker</h1>
-          <p className="text-muted-foreground text-lg">Manage and track your active internship applications.</p>
+          <p className="text-muted-foreground text-lg italic">"Your journey to world-class experience, tracked in real-time."</p>
         </div>
         <Link href="/internships">
           <Button className="bg-primary hover:bg-primary/90 text-white rounded-xl h-12 px-8 font-bold shadow-lg shadow-primary/20">
@@ -70,84 +78,98 @@ export default function ApplicationsPage() {
         </Link>
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-        <Input 
-          placeholder="Filter by company or role..." 
-          className="pl-12 bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all"
-        />
+      <div className="flex flex-col lg:flex-row justify-between items-center gap-6">
+        <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar w-full lg:w-auto">
+          {statuses.map(s => (
+            <Button 
+              key={s} 
+              variant={filter === s ? "default" : "outline"} 
+              onClick={() => setFilter(s)}
+              className={`rounded-full px-6 h-10 transition-all ${filter !== s && "border-white/5 bg-white/5"}`}
+            >
+              {s}
+            </Button>
+          ))}
+        </div>
+        <div className="relative w-full lg:w-80">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+          <Input 
+            placeholder="Search my applications..." 
+            className="pl-12 bg-white/5 border-white/10 h-11 rounded-xl focus:border-primary/50 transition-all"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6">
-        {applications?.map((app, i) => {
-          const internship = internshipQueries[i]?.data as Internship | null;
+        {filteredApps?.map((app, i) => {
+          const internship = internshipQueries.find(q => q.data?.id === app.internshipId)?.data as Internship | null;
           
           return (
             <motion.div
               key={app.id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.1 }}
             >
-              <Card className="glass-card border-white/5 hover:border-white/10 transition-all group overflow-hidden">
-                <div className="flex flex-col md:flex-row">
-                  <div className="p-8 flex-1 space-y-4">
-                    <div className="flex flex-wrap justify-between items-start gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-3">
-                          <Badge variant="outline" className={`rounded-md px-2 py-0.5 text-[10px] uppercase font-bold tracking-widest ${statusColors[app.status]}`}>
-                            {app.status}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Calendar size={12} /> Applied on {app.appliedAt?.toDate ? app.appliedAt.toDate().toLocaleDateString() : "Recent"}
-                          </span>
+              <Card className="glass-card border-white/5 hover:border-white/10 transition-all group overflow-hidden group">
+                <div className="flex flex-col lg:flex-row">
+                  <div className="p-8 flex-1 space-y-6">
+                    <div className="flex justify-between items-start">
+                      <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center p-2 group-hover:scale-105 transition-transform">
+                          {internship?.companyLogo ? (
+                             <img src={internship.companyLogo} className="w-10 h-10 object-contain" />
+                          ) : (
+                             <Building2 className="text-muted-foreground" size={28} />
+                          )}
                         </div>
-                        <h3 className="text-2xl font-bold font-heading group-hover:text-primary transition-colors mt-2">
-                          {internship?.title || "Internship Role"}
-                        </h3>
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <Building2 size={16} />
-                          <span className="font-medium">{internship?.companyName || "Company"}</span>
+                        <div>
+                           <div className="flex items-center gap-2 mb-1">
+                              <Badge variant="outline" className={`rounded-md px-2 py-0.5 text-[9px] uppercase font-bold tracking-widest ${statusColors[app.status]}`}>
+                                {app.status}
+                              </Badge>
+                              <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">#{app.id.slice(0, 8)}</span>
+                           </div>
+                           <h3 className="text-xl font-bold font-heading group-hover:text-primary transition-colors">{internship?.title || "Internship Role"}</h3>
+                           <p className="text-sm font-medium text-muted-foreground">{internship?.companyName || "Company"}</p>
                         </div>
                       </div>
-                      
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/5 rounded-lg text-xs font-bold">
-                          Withdraw
-                        </Button>
-                        <Button variant="secondary" size="sm" className="rounded-lg text-xs font-bold">
-                          View Details
-                        </Button>
-                      </div>
+                      <Button variant="ghost" size="icon" className="text-muted-foreground rounded-xl"><MoreVertical size={20} /></Button>
                     </div>
 
-                    <div className="flex flex-wrap gap-6 pt-2">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Clock size={14} className="text-warning" />
-                        <span>Status: {app.status === 'Applied' ? 'Under Review' : app.status}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <MapPin size={14} className="text-blue-500" />
-                        <span>{internship?.location || "Remote"}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Briefcase size={14} className="text-accent" />
-                        <span>{internship?.type || "Full-time"}</span>
-                      </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-2">
+                       <div className="space-y-1">
+                          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Location</p>
+                          <p className="text-sm font-medium flex items-center gap-1.5"><MapPin size={14} className="text-primary" /> {internship?.location || "Remote"}</p>
+                       </div>
+                       <div className="space-y-1">
+                          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Applied On</p>
+                          <p className="text-sm font-medium flex items-center gap-1.5"><Calendar size={14} className="text-blue-500" /> {app.appliedAt?.toDate ? app.appliedAt.toDate().toLocaleDateString() : "Recent"}</p>
+                       </div>
+                       <div className="space-y-1">
+                          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Work Type</p>
+                          <p className="text-sm font-medium flex items-center gap-1.5"><Briefcase size={14} className="text-accent" /> {internship?.type || "Full-time"}</p>
+                       </div>
+                       <div className="space-y-1">
+                          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Next Step</p>
+                          <p className="text-sm font-medium flex items-center gap-1.5"><Clock size={14} className="text-warning" /> {app.status === 'Applied' ? 'Screening' : 'Awaiting Action'}</p>
+                       </div>
                     </div>
                   </div>
 
-                  <div className="bg-white/2 md:w-64 p-8 border-t md:border-t-0 md:border-l border-white/5 flex flex-col justify-center">
+                  <div className="bg-white/2 lg:w-72 p-8 border-t lg:border-t-0 lg:border-l border-white/5 flex flex-col justify-center gap-6">
                     <div className="space-y-3">
-                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Readiness Match</p>
-                      <div className="flex items-end gap-2">
-                        <span className="text-3xl font-bold font-heading">92%</span>
-                        <span className="text-xs text-success font-bold pb-1">Strong</span>
+                      <div className="flex justify-between items-end">
+                        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">IRS Match</p>
+                        <span className="text-2xl font-bold font-heading text-success">92%</span>
                       </div>
                       <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
                         <div className="h-full bg-success w-[92%]" />
                       </div>
                     </div>
+                    <Button className="w-full bg-white text-black hover:bg-white/90 font-bold rounded-xl h-12 shadow-xl shadow-white/5 group/btn">
+                      View Application <ChevronRight size={18} className="ml-2 group-hover/btn:translate-x-1 transition-transform" />
+                    </Button>
                   </div>
                 </div>
               </Card>
@@ -155,15 +177,15 @@ export default function ApplicationsPage() {
           );
         })}
 
-        {(!applications || applications.length === 0) && (
-          <div className="text-center py-20 rounded-3xl border border-dashed border-white/10 bg-white/2">
-            <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-6">
-              <AlertCircle size={32} className="text-muted-foreground" />
+        {(!filteredApps || filteredApps.length === 0) && (
+          <div className="text-center py-32 rounded-[3rem] border border-dashed border-white/10 bg-white/2">
+            <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-6">
+              <AlertCircle size={40} className="text-muted-foreground" />
             </div>
-            <h3 className="text-xl font-bold mb-2">No applications yet</h3>
-            <p className="text-muted-foreground max-w-xs mx-auto mb-8">Your application journey starts here. Explore internships that match your Skill Passport.</p>
+            <h3 className="text-2xl font-bold mb-2">No applications found</h3>
+            <p className="text-muted-foreground max-w-sm mx-auto mb-8 text-lg">You haven't made any applications in this category yet.</p>
             <Link href="/internships">
-              <Button className="bg-primary hover:bg-primary/90 text-white rounded-xl h-12 px-8 font-bold shadow-xl shadow-primary/20">
+              <Button className="bg-primary hover:bg-primary/90 text-white rounded-xl h-14 px-10 font-bold shadow-2xl shadow-primary/20 text-lg">
                 Find Internships
               </Button>
             </Link>

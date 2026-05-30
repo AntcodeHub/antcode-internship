@@ -36,10 +36,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 const profileSchema = z.object({
   fullName: z.string().min(2, "Full name is required"),
+  username: z.string().min(3, "Username must be at least 3 characters").optional(),
   bio: z.string().max(500, "Bio is too long"),
   university: z.string().min(2, "University is required"),
   department: z.string().min(2, "Department is required"),
   level: z.string().min(1, "Academic level is required"),
+  githubUrl: z.string().url("Invalid GitHub URL").or(z.literal("")).optional(),
+  linkedinUrl: z.string().url("Invalid LinkedIn URL").or(z.literal("")).optional(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -77,10 +80,13 @@ export default function SettingsPage() {
     if (profile) {
       reset({
         fullName: profile.fullName || "",
+        username: profile.username || "",
         bio: profile.bio || "",
         university: profile.university || "",
         department: profile.department || "",
         level: profile.level || "",
+        githubUrl: profile.githubUrl || "",
+        linkedinUrl: profile.linkedinUrl || "",
       });
       setSkills(profile.skills || []);
     }
@@ -145,14 +151,30 @@ export default function SettingsPage() {
             <CardDescription>Update your public-facing details seen by recruiters.</CardDescription>
           </CardHeader>
           <CardContent className="pt-6 space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="fullName">Full Name</Label>
-              <Input 
-                id="fullName" 
-                {...register("fullName")} 
-                className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
-              />
-              {errors.fullName && <p className="text-xs text-danger font-medium">{errors.fullName.message}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <Label htmlFor="fullName">Full Name</Label>
+                <Input 
+                  id="fullName" 
+                  {...register("fullName")} 
+                  className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+                />
+                {errors.fullName && <p className="text-xs text-danger font-medium">{errors.fullName.message}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="username">Public Username</Label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">antcode.io/u/</span>
+                  <Input 
+                    id="username" 
+                    {...register("username")} 
+                    className="bg-white/5 border-white/10 h-12 rounded-xl pl-[94px] focus:border-primary/50 transition-all" 
+                    placeholder="johndoe"
+                  />
+                </div>
+                {errors.username && <p className="text-xs text-danger font-medium">{errors.username.message}</p>}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -165,6 +187,39 @@ export default function SettingsPage() {
               />
               <p className="text-[10px] text-muted-foreground text-right uppercase tracking-widest font-bold">Max 500 characters</p>
               {errors.bio && <p className="text-xs text-danger font-medium">{errors.bio.message}</p>}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Social Profiles */}
+        <Card className="glass-card border-white/5 overflow-hidden">
+          <CardHeader className="border-b border-white/5 bg-white/2">
+            <CardTitle className="flex items-center gap-2 text-xl font-heading">
+              <Globe size={20} className="text-success" /> Social Connectivity
+            </CardTitle>
+            <CardDescription>Link your professional accounts to sync your Skill Passport.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <Label htmlFor="githubUrl">GitHub Profile URL</Label>
+              <Input 
+                id="githubUrl" 
+                {...register("githubUrl")} 
+                placeholder="https://github.com/yourusername"
+                className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+              />
+              {errors.githubUrl && <p className="text-xs text-danger font-medium">{errors.githubUrl.message}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="linkedinUrl">LinkedIn Profile URL</Label>
+              <Input 
+                id="linkedinUrl" 
+                {...register("linkedinUrl")} 
+                placeholder="https://linkedin.com/in/yourusername"
+                className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+              />
+              {errors.linkedinUrl && <p className="text-xs text-danger font-medium">{errors.linkedinUrl.message}</p>}
             </div>
           </CardContent>
         </Card>

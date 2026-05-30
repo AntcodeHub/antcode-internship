@@ -25,6 +25,12 @@ export const getStudentProfile = async (userId: string) => {
   return docSnap.exists() ? (docSnap.data() as StudentProfile) : null;
 };
 
+export const getStudentProfileByUsername = async (username: string) => {
+  const q = query(collection(db, "student_profiles"), where("username", "==", username), limit(1));
+  const querySnapshot = await getDocs(q);
+  return querySnapshot.empty ? null : (querySnapshot.docs[0].data() as StudentProfile);
+};
+
 export const getCompanyProfile = async (userId: string) => {
   const docRef = doc(db, "companies", userId);
   const docSnap = await getDoc(docRef);

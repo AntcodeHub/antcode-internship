@@ -48,8 +48,8 @@ export default function PublicPortfolio() {
         <div className="space-y-4">
           <h1 className="text-6xl font-bold font-heading">404</h1>
           <p className="text-xl text-muted-foreground">This Talent Passport doesn't exist yet.</p>
-          <Button asChild className="bg-primary rounded-full">
-            <a href="/">Go Home</a>
+          <Button render={<a href="/" />} className="bg-primary rounded-full">
+            Go Home
           </Button>
         </div>
       </div>
@@ -100,13 +100,13 @@ export default function PublicPortfolio() {
 
               <div className="flex justify-center lg:justify-start gap-3">
                 {profile.githubUrl && (
-                  <Button variant="outline" size="icon" className="rounded-xl bg-white/5 border-white/10 hover:bg-white/10" asChild>
-                    <a href={profile.githubUrl} target="_blank" rel="noopener noreferrer"><Github size={20} /></a>
+                  <Button variant="outline" size="icon" className="rounded-xl bg-white/5 border-white/10 hover:bg-white/10" render={<a href={profile.githubUrl} target="_blank" rel="noopener noreferrer" />}>
+                    <Github size={20} />
                   </Button>
                 )}
                 {profile.linkedinUrl && (
-                  <Button variant="outline" size="icon" className="rounded-xl bg-white/5 border-white/10 hover:bg-white/10" asChild>
-                    <a href={profile.linkedinUrl} target="_blank" rel="noopener noreferrer"><Linkedin size={20} /></a>
+                  <Button variant="outline" size="icon" className="rounded-xl bg-white/5 border-white/10 hover:bg-white/10" render={<a href={profile.linkedinUrl} target="_blank" rel="noopener noreferrer" />}>
+                    <Linkedin size={20} />
                   </Button>
                 )}
                 <Button variant="outline" size="icon" className="rounded-xl bg-white/5 border-white/10 hover:bg-white/10">
@@ -154,7 +154,7 @@ export default function PublicPortfolio() {
                 Skill Passport <CheckCircle2 size={20} className="text-success" />
               </h2>
               <div className="flex flex-wrap gap-4">
-                {profile.skills.map((skill) => {
+                {profile.skills.map((skill: string) => {
                   const isVerified = profile.verifiedCertifications?.includes(skill);
                   return (
                     <div 

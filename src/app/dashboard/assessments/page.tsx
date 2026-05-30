@@ -212,18 +212,18 @@ export default function AssessmentsPage() {
 
                 <CardFooter className="pt-0">
                   <Button 
-                    asChild={!locked && !completed}
+                    render={(!locked && !completed) ? <Link href={`/dashboard/assessments/${test.id}`} /> : undefined}
                     disabled={locked || completed || mutation.isPending}
                     className={`w-full font-bold h-12 rounded-xl transition-all ${
                       completed ? "bg-white/5 text-muted-foreground" : "bg-primary text-white hover:bg-primary/90 shadow-lg shadow-primary/10"
                     }`}
                   >
                     {completed ? (
-                      <span>Already Verified</span>
+                      "Already Verified"
                     ) : locked ? (
-                      <span>Locked</span>
+                      "Locked"
                     ) : (
-                      <Link href={`/dashboard/assessments/${test.id}`}>Start Assessment</Link>
+                      "Start Assessment"
                     )}
                   </Button>
                 </CardFooter>

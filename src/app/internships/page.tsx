@@ -248,14 +248,13 @@ export default function InternshipsPage() {
 
               <CardFooter className="p-8 pt-0">
                 <Dialog open={selectedInternship?.id === internship.id} onOpenChange={(open) => !open && setSelectedInternship(null)}>
-                  <DialogTrigger asChild>
-                    <Button 
-                      className="w-full h-14 rounded-2xl bg-white text-black hover:bg-white/90 font-bold group/btn shadow-xl shadow-white/5"
-                      onClick={() => setSelectedInternship(internship)}
-                    >
-                      View Opportunities <ChevronRight size={18} className="ml-2 group-hover/btn:translate-x-1 transition-transform" />
-                    </Button>
-                  </DialogTrigger>
+                  <Button 
+                    className="w-full h-14 rounded-2xl bg-white text-black hover:bg-white/90 font-bold group/btn shadow-xl shadow-white/5"
+                    onClick={() => setSelectedInternship(internship)}
+                    render={<DialogTrigger />}
+                  >
+                    View Opportunities <ChevronRight size={18} className="ml-2 group-hover/btn:translate-x-1 transition-transform" />
+                  </Button>
                   <DialogContent className="max-w-3xl bg-surface border-white/5 shadow-[0_0_100px_rgba(124,58,237,0.1)] overflow-hidden p-0 rounded-3xl">
                     <div className="relative h-40 bg-primary">
                       <div className="absolute inset-0 bg-gradient-to-br from-primary via-accent to-secondary opacity-60" />

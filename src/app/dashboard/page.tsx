@@ -21,14 +21,46 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
+import { useAppStore } from "@/store/use-app-store";
+import { useQuery } from "@tanstack/react-query";
+import { getStudentProfile } from "@/lib/firestore";
+import { calculateIRS, getReputationTier } from "@/lib/irs";
+
 export default function StudentDashboardV2() {
+  const { user } = useAppStore();
+
+  const { data: profile, isLoading } = useQuery({
+    queryKey: ["student-profile", user?.id],
+    queryFn: () => getStudentProfile(user?.id as string),
+    enabled: !!user?.id,
+  });
+
+  const irs = profile ? calculateIRS(profile) : {
+    total: 0,
+    technicalSkills: 0,
+    projects: 0,
+    communication: 0,
+    teamwork: 0,
+    consistency: 0,
+  };
+
+  const tier = getReputationTier(irs.total);
+
   const readinessMetrics = [
-    { label: "Technical Skills", value: 95, color: "bg-success" },
-    { label: "Projects", value: 90, color: "bg-blue-500" },
-    { label: "Communication", value: 88, color: "bg-purple-500" },
-    { label: "Teamwork", value: 93, color: "bg-accent" },
-    { label: "Consistency", value: 94, color: "bg-warning" },
+    { label: "Technical Skills", value: irs.technicalSkills, color: "bg-success" },
+    { label: "Projects", value: irs.projects, color: "bg-blue-500" },
+    { label: "Communication", value: irs.communication, color: "bg-purple-500" },
+    { label: "Teamwork", value: irs.teamwork, color: "bg-accent" },
+    { label: "Consistency", value: irs.consistency, color: "bg-warning" },
   ];
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 pb-12">
@@ -37,8 +69,12 @@ export default function StudentDashboardV2() {
         <div>
           <div className="flex items-center gap-3 mb-2">
             <h1 className="text-4xl font-bold font-heading">Reputation System</h1>
-            <div className="px-4 py-1 rounded-full bg-gradient-to-r from-primary to-accent text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-primary/20">
-              <Trophy size={14} /> DIAMOND TIER
+            <div className={`px-4 py-1 rounded-full bg-gradient-to-r ${
+              tier === 'Diamond' ? 'from-primary to-accent' : 
+              tier === 'Platinum' ? 'from-blue-500 to-primary' : 
+              tier === 'Gold' ? 'from-warning to-orange-500' : 'from-slate-500 to-slate-700'
+            } text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-primary/20`}>
+              <Trophy size={14} /> {tier.toUpperCase()} TIER
             </div>
           </div>
           <p className="text-muted-foreground text-lg italic">"Your skills speak louder than your CV."</p>
@@ -67,7 +103,7 @@ export default function StudentDashboardV2() {
                 <CardDescription>Verified by AntCode Talent Algorithms</CardDescription>
               </div>
               <div className="text-right">
-                <span className="text-6xl font-bold font-heading text-gradient">92</span>
+                <span className="text-6xl font-bold font-heading text-gradient">{irs.total}</span>
                 <span className="text-xl font-bold text-muted-foreground">/100</span>
               </div>
             </div>

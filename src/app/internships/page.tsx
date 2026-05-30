@@ -46,6 +46,8 @@ import { toast } from "sonner";
 import Image from "next/image";
 import { Separator } from "@/components/ui/separator";
 
+import { calculateIRS } from "@/lib/irs";
+
 export default function InternshipsPage() {
   const { user } = useAppStore();
   const queryClient = useQueryClient();
@@ -53,9 +55,23 @@ export default function InternshipsPage() {
   const [typeFilter, setTypeFilter] = useState("All");
   const [selectedInternship, setSelectedInternship] = useState<Internship | null>(null);
 
-  const { data: internships, isLoading } = useQuery({
+  const { data: profile } = useQuery({
+    queryKey: ["student-profile", user?.id],
+    queryFn: () => getStudentProfile(user?.id as string),
+    enabled: !!user?.id,
+  });
+
+  const irs = profile ? calculateIRS(profile) : { total: 0 };
+
+  const { data: internships, isLoading: internshipsLoading } = useQuery({
     queryKey: ["internships"],
     queryFn: () => getInternships(),
+  });
+
+  const { data: applications } = useQuery({
+    queryKey: ["applications", user?.id],
+    queryFn: () => getApplicationsForStudent(user?.id as string),
+    enabled: !!user?.id,
   });
 
   const mutation = useMutation({
@@ -74,6 +90,10 @@ export default function InternshipsPage() {
       toast.error("Failed to apply: " + error.message);
     },
   });
+
+  const hasApplied = (internshipId: string) => {
+    return applications?.some(app => app.internshipId === internshipId);
+  };
 
   const filteredInternships = internships?.filter(i => {
     const titleMatch = i.title?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -129,7 +149,7 @@ export default function InternshipsPage() {
           </div>
           <div>
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Your Readiness</p>
-            <p className="text-3xl font-bold font-heading">92 <span className="text-sm font-medium text-muted-foreground">Score</span></p>
+            <p className="text-3xl font-bold font-heading">{irs.total} <span className="text-sm font-medium text-muted-foreground">Score</span></p>
           </div>
         </motion.div>
       </div>
@@ -301,12 +321,14 @@ export default function InternshipsPage() {
                           size="lg" 
                           className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white rounded-2xl px-16 h-16 font-bold shadow-2xl shadow-primary/30 text-lg transition-all active:scale-95"
                           onClick={() => handleApply(internship.id)}
-                          disabled={mutation.isPending}
+                          disabled={mutation.isPending || hasApplied(internship.id)}
                         >
                           {mutation.isPending ? (
                             <>
                               <Loader2 className="mr-3 animate-spin w-5 h-5" /> Submitting...
                             </>
+                          ) : hasApplied(internship.id) ? (
+                            "Applied"
                           ) : (
                             "Instant Apply"
                           )}

@@ -15,7 +15,30 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
+import { useAppStore } from "@/store/use-app-store";
+import { useQuery } from "@tanstack/react-query";
+import { getStudentProfile } from "@/lib/firestore";
+import { calculateIRS } from "@/lib/irs";
+
 export default function AICoachPage() {
+  const { user } = useAppStore();
+
+  const { data: profile, isLoading } = useQuery({
+    queryKey: ["student-profile", user?.id],
+    queryFn: () => getStudentProfile(user?.id as string),
+    enabled: !!user?.id,
+  });
+
+  const irs = profile ? calculateIRS(profile) : { total: 0, technicalSkills: 0, communication: 0 };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-10 max-w-6xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start gap-6">
@@ -40,9 +63,9 @@ export default function AICoachPage() {
               <CardTitle className="text-xl font-heading flex items-center gap-2">
                 CV Optimization <FileSearch size={20} className="text-warning" />
               </CardTitle>
-              <span className="text-2xl font-bold text-warning">73%</span>
+              <span className="text-2xl font-bold text-warning">{irs.communication}%</span>
             </div>
-            <Progress value={73} className="h-2 bg-white/5" />
+            <Progress value={irs.communication} className="h-2 bg-white/5" />
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-4">

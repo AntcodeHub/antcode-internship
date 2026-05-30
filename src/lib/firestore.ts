@@ -44,12 +44,23 @@ export const getInternships = async (filters?: any) => {
   return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Internship));
 };
 
+export const getInternshipById = async (id: string) => {
+  const docRef = doc(db, "internships", id);
+  const docSnap = await getDoc(docRef);
+  return docSnap.exists() ? ({ id: docSnap.id, ...docSnap.data() } as Internship) : null;
+};
+
 export const createInternship = async (data: Omit<Internship, 'id' | 'createdAt'>) => {
   const collRef = collection(db, "internships");
   return addDoc(collRef, {
     ...data,
     createdAt: Timestamp.now()
   });
+};
+
+export const updateStudentProfile = async (userId: string, data: Partial<StudentProfile>) => {
+  const docRef = doc(db, "student_profiles", userId);
+  return updateDoc(docRef, data);
 };
 
 // Applications

@@ -1,3 +1,4 @@
+import { Timestamp } from "firebase/firestore";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -6,6 +7,18 @@ interface User {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+  role: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  deletedAt: Timestamp | null;
+  isActive: boolean;
+  isVerified: boolean;
+  isPremium: boolean;
+  isAdmin: boolean;
+  isCompany: boolean;
+  isStudent: boolean;
+  isMentor: boolean;
+  
 }
 
 interface AppState {

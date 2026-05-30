@@ -17,8 +17,8 @@ export interface StudentProfile {
   department: string;
   level: string;
   bio?: string;
-  skills: Skill[];
-  projects: Project[];
+  skills: string[];
+  projects: string[];
   profilePicture?: string;
   completionPercentage: number;
   readinessScore: InternshipReadinessScore;

@@ -196,14 +196,14 @@ export default function PublicPortfolio() {
                 <p className="text-xs text-muted-foreground uppercase tracking-widest font-bold">Total: {profile.projects?.length || 0}</p>
               </div>
               <div className="grid grid-cols-1 gap-6">
-                {(profile.projects || []).map((project, i) => (
+                {(profile.projects || []).map((project: any, i: number) => (
                   <Card key={i} className="glass-card border-white/5 hover:border-white/10 transition-all overflow-hidden group">
                     <CardContent className="p-8 space-y-4">
                       <div className="flex justify-between items-start">
                         <div className="space-y-1">
                           <h3 className="text-xl font-bold group-hover:text-primary transition-colors">{project.title}</h3>
                           <div className="flex gap-2">
-                            {project.tech.map(t => <span key={t} className="text-[10px] font-bold text-muted-foreground uppercase">#{t}</span>)}
+                            {project.tech.map((t: string) => <span key={t} className="text-[10px] font-bold text-muted-foreground uppercase">#{t}</span>)}
                           </div>
                         </div>
                         <div className="flex gap-2">

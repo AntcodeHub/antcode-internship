@@ -22,12 +22,11 @@ import { logOut } from "@/lib/auth";
 const menuItems = [
   { icon: LayoutDashboard, label: "Overview", href: "/dashboard" },
   { icon: Sparkles, label: "AI Coach", href: "/dashboard/ai-coach" },
-  { icon: User, label: "My Profile", href: "/dashboard/settings" },
   { icon: Brain, label: "Assessments", href: "/dashboard/assessments" },
   { icon: Trophy, label: "Challenges", href: "/dashboard/challenges" },
   { icon: Briefcase, label: "Opportunities", href: "/internships" },
   { icon: FileText, label: "Applications", href: "/dashboard/applications" },
-  { icon: Settings, label: "Settings", href: "/dashboard/settings" },
+  { icon: User, label: "Profile & Settings", href: "/dashboard/settings" },
 ];
 
 import { useQuery } from "@tanstack/react-query";

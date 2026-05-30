@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { 
@@ -14,7 +15,11 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 
+import PostInternshipModal from "@/components/dashboard/PostInternshipModal";
+
 export default function CompanyDashboard() {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  
   const stats = [
     { label: "Active Internships", value: "3", icon: Briefcase, color: "text-blue-500" },
     { label: "Total Applicants", value: "48", icon: Users, color: "text-purple-500" },
@@ -35,10 +40,15 @@ export default function CompanyDashboard() {
           <h1 className="text-3xl font-bold font-heading tracking-tight">Company Dashboard</h1>
           <p className="text-muted-foreground">Manage your internships and review top student talent.</p>
         </div>
-        <Button className="bg-primary text-white h-12 px-6 rounded-xl font-bold">
+        <Button 
+          onClick={() => setIsModalOpen(true)}
+          className="bg-primary text-white h-12 px-6 rounded-xl font-bold"
+        >
           <Plus className="w-5 h-5 mr-2" /> Post New Internship
         </Button>
       </div>
+
+      <PostInternshipModal open={isModalOpen} onOpenChange={setIsModalOpen} />
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

@@ -21,11 +21,23 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         
         if (userSnap.exists()) {
           const userData = userSnap.data();
+          const role = userData.role as string;
           setUser({
             id: firebaseUser.uid,
-            email: firebaseUser.email || "",
-            role: userData.role,
-            createdAt: userData.createdAt,
+            email: firebaseUser.email,
+            displayName: firebaseUser.displayName,
+            photoURL: firebaseUser.photoURL,
+            role,
+            createdAt: userData.createdAt ?? null,
+            updatedAt: userData.updatedAt ?? null,
+            deletedAt: userData.deletedAt ?? null,
+            isActive: userData.isActive ?? true,
+            isVerified: userData.isVerified ?? false,
+            isPremium: userData.isPremium ?? false,
+            isAdmin: role === "admin",
+            isCompany: role === "company",
+            isStudent: role === "student",
+            isMentor: role === "mentor",
           });
         } else {
           // Fallback if user doc doesn't exist yet (should be handled in auth.ts)

@@ -29,10 +29,8 @@ export default function DashboardLayout({
           </div>
           
           <Sheet open={isOpen} onOpenChange={setIsOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <Menu />
-              </Button>
+            <SheetTrigger render={<Button variant="ghost" size="icon" />}>
+              <Menu />
             </SheetTrigger>
             <SheetContent side="left" className="p-0 w-64 bg-surface border-r border-white/5">
               <DashboardSidebar />

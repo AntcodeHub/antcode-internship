@@ -9,16 +9,25 @@ import {
   FileText, 
   Settings, 
   LogOut,
-  GraduationCap
+  GraduationCap,
+  Brain,
+  Users,
+  Target,
+  Trophy,
+  Sparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logOut } from "@/lib/auth";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Overview", href: "/dashboard" },
-  { icon: Briefcase, label: "Internships", href: "/internships" },
+  { icon: Sparkles, label: "AI Coach", href: "/dashboard/ai-coach" },
+  { icon: Target, label: "IRS Metrics", href: "/dashboard/irs" },
+  { icon: Brain, label: "Assessments", href: "/dashboard/assessments" },
+  { icon: Users, label: "Team Projects", href: "/dashboard/teams" },
+  { icon: Trophy, label: "Challenges", href: "/dashboard/challenges" },
+  { icon: Briefcase, label: "Opportunities", href: "/internships" },
   { icon: FileText, label: "Applications", href: "/dashboard/applications" },
-  { icon: User, label: "Skill Passport", href: "/dashboard/profile" },
   { icon: Settings, label: "Settings", href: "/dashboard/settings" },
 ];
 

@@ -1,24 +1,13 @@
-export type UserRole = 'student' | 'company' | 'admin';
+export type UserRole = 'student' | 'company' | 'admin' | 'mentor' | 'university';
+export type ReputationTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond';
 
-export interface User {
-  id: string;
-  role: UserRole;
-  email: string;
-  createdAt: any;
-}
-
-export interface Project {
-  id: string;
-  title: string;
-  description: string;
-  githubLink?: string;
-  liveDemo?: string;
-}
-
-export interface Skill {
-  name: string;
-  level: 'Beginner' | 'Intermediate' | 'Advanced';
-  rating: number; // 1-5
+export interface InternshipReadinessScore {
+  total: number; // 0-100
+  technicalSkills: number; // 0-100
+  projects: number; // 0-100
+  communication: number; // 0-100
+  teamwork: number; // 0-100
+  consistency: number; // 0-100
 }
 
 export interface StudentProfile {
@@ -32,6 +21,35 @@ export interface StudentProfile {
   projects: Project[];
   profilePicture?: string;
   completionPercentage: number;
+  readinessScore: InternshipReadinessScore;
+  tier: ReputationTier;
+  verifiedCertifications: string[];
+}
+
+export interface Assessment {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+  duration: number; // minutes
+  questionsCount: number;
+}
+
+export interface Challenge {
+  id: string;
+  title: string;
+  description: string;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  rewardPoints: number;
+  deadline: any;
+  participantsCount: number;
+}
+
+export interface AICoachFeedback {
+  cvScore: number;
+  missingItems: string[];
+  recommendations: string[];
+  interviewQuestions: string[];
 }
 
 export interface Company {

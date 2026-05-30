@@ -23,6 +23,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--primary);
+
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
   
   --font-sans: "Inter", sans-serif;
   --font-heading: "Space Grotesk", sans-serif;

@@ -1,362 +1,204 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Users, 
-  Building2, 
-  Briefcase, 
-  FileText,
-  Calendar,
-  Download
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BarChart3, Users, Building2, TrendingUp, Brain, Trophy } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { adminFetch } from "@/lib/admin-fetch";
+import { StatCard } from "@/components/admin/stat-card";
 import { cn } from "@/lib/utils";
-import { getAllStudentProfiles, getAllCompanies, getInternships, getApplications } from "@/lib/firestore";
+
+async function fetchAnalytics() {
+  const res = await adminFetch("/api/admin/analytics");
+  if (!res.ok) throw new Error("Failed to load analytics");
+  return res.json();
+}
 
 export default function AnalyticsPage() {
-  // Fetch data for analytics
-  const { data: students = [] } = useQuery({
-    queryKey: ["analytics-students"],
-    queryFn: getAllStudentProfiles,
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["admin-analytics"],
+    queryFn: fetchAnalytics,
   });
 
-  const { data: companies = [] } = useQuery({
-    queryKey: ["analytics-companies"],
-    queryFn: getAllCompanies,
-  });
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-24">
+        <div className="animate-spin h-10 w-10 border-b-2 border-primary rounded-full" />
+      </div>
+    );
+  }
 
-  const { data: internships = [] } = useQuery({
-    queryKey: ["analytics-internships"],
-    queryFn: getInternships,
-  });
+  if (error || !data) {
+    return <p className="text-red-400">Failed to load analytics</p>;
+  }
 
-  const { data: applications = [] } = useQuery({
-    queryKey: ["analytics-applications"],
-    queryFn: getApplications,
-  });
-
-  // Calculate statistics
-  const studentStats = {
-    total: students.length,
-    active: students.filter(s => s.isActive).length,
-    newThisMonth: students.filter(s => {
-      const oneMonthAgo = new Date();
-      oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-      return s.createdAt?.toDate() >= oneMonthAgo;
-    }).length,
-  };
-
-  const companyStats = {
-    total: companies.length,
-    verified: companies.filter(c => c.isVerified).length,
-    active: companies.filter(c => c.isActive).length,
-  };
-
-  const internshipStats = {
-    total: internships.length,
-    approved: internships.filter(i => i.status === 'approved').length,
-    pending: internships.filter(i => i.status === 'pending').length,
-    rejected: internships.filter(i => i.status === 'rejected').length,
-  };
-
-  const applicationStats = {
-    total: applications.length,
-    accepted: applications.filter(a => a.status === 'Accepted').length,
-    rejected: applications.filter(a => a.status === 'Rejected').length,
-    underReview: applications.filter(a => a.status === 'Under Review').length,
-  };
+  const { platform, students, companies, applications, internships } = data;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Analytics & Reports</h1>
-          <p className="text-muted-foreground">Platform performance metrics and insights</p>
-        </div>
-        <Button className="bg-primary hover:bg-primary/90 text-white">
-          <Download className="mr-2 h-4 w-4" />
-          Export Report
-        </Button>
+      <div>
+        <h1 className="text-2xl font-bold text-white">Analytics & Insights</h1>
+        <p className="text-muted-foreground">Platform, student, and company intelligence</p>
       </div>
 
-      {/* Time Filter */}
-      <Card className="glass-card border-white/5">
-        <CardContent className="p-6">
-          <div className="flex items-center gap-4">
-            <Calendar className="text-muted-foreground h-5 w-5" />
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/5 bg-primary text-white">
-                Weekly
-              </Button>
-              <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/5">
-                Monthly
-              </Button>
-              <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/5">
-                Yearly
-              </Button>
-            </div>
+      <Tabs defaultValue="platform" className="space-y-6">
+        <TabsList className="bg-white/5 border border-white/10">
+          <TabsTrigger value="platform">Platform</TabsTrigger>
+          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="companies">Companies</TabsTrigger>
+          <TabsTrigger value="internships">Internships</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="platform" className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard title="Total users" value={platform.totalUsers} icon={Users} />
+            <StatCard title="Students" value={platform.totalStudents} icon={Users} color="bg-green-500/20 text-green-500" />
+            <StatCard title="Companies" value={platform.totalCompanies} icon={Building2} color="bg-blue-500/20 text-blue-500" />
+            <StatCard title="MAU (est.)" value={platform.mauEstimate} icon={TrendingUp} color="bg-purple-500/20 text-purple-500" />
           </div>
-        </CardContent>
-      </Card>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+            <StatCard title="Internships (30d)" value={platform.internshipGrowth30d} icon={BarChart3} />
+            <StatCard title="Applications (30d)" value={platform.applicationVolume30d} icon={BarChart3} />
+            <StatCard title="Pending approvals" value={platform.pendingInternships} icon={BarChart3} color="bg-yellow-500/20 text-yellow-500" />
+          </div>
+          <Card className="glass-card border-white/5">
+            <CardHeader>
+              <CardTitle className="text-white">Conversion funnel</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center p-4 bg-white/5 rounded-lg">
+                <span className="text-muted-foreground">Student → Application</span>
+                <span className="text-2xl font-bold text-primary">{platform.conversionStudentToApplication}%</span>
+              </div>
+              <div className="flex justify-between items-center p-4 bg-white/5 rounded-lg">
+                <span className="text-muted-foreground">Application → Acceptance</span>
+                <span className="text-2xl font-bold text-green-500">{platform.conversionApplicationToAcceptance}%</span>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {/* Students Statistics */}
-      <div>
-        <h2 className="text-xl font-bold text-white mb-4">Students</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <TabsContent value="students" className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard title="Total students" value={students.total} icon={Users} />
+            <StatCard title="Active" value={students.active} icon={Users} color="bg-green-500/20 text-green-500" />
+            <StatCard title="Verified" value={students.verified} icon={Users} />
+            <StatCard title="Avg IRS" value={students.avgReadinessScore} icon={Brain} color="bg-purple-500/20 text-purple-500" />
+          </div>
           <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
-                  <Users className="text-blue-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+12%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{studentStats.total}</h3>
-              <p className="text-muted-foreground">Total Students</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center">
-                  <Users className="text-green-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+8%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{studentStats.active}</h3>
-              <p className="text-muted-foreground">Active Students</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-purple-500/20 rounded-xl flex items-center justify-center">
-                  <Users className="text-purple-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+15%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{studentStats.newThisMonth}</h3>
-              <p className="text-muted-foreground">New This Month</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Companies Statistics */}
-      <div>
-        <h2 className="text-xl font-bold text-white mb-4">Companies</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
-                  <Building2 className="text-blue-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+8%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{companyStats.total}</h3>
-              <p className="text-muted-foreground">Total Companies</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center">
-                  <Building2 className="text-green-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+5%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{companyStats.verified}</h3>
-              <p className="text-muted-foreground">Verified Companies</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Internships Statistics */}
-      <div>
-        <h2 className="text-xl font-bold text-white mb-4">Internships</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
-                  <Briefcase className="text-blue-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+15%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{internshipStats.total}</h3>
-              <p className="text-muted-foreground">Total Internships</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center">
-                  <Briefcase className="text-green-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+10%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{internshipStats.approved}</h3>
-              <p className="text-muted-foreground">Approved</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-yellow-500/20 rounded-xl flex items-center justify-center">
-                  <Briefcase className="text-yellow-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-yellow-500">
-                  <TrendingUp size={16} />
-                  <span>0%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{internshipStats.pending}</h3>
-              <p className="text-muted-foreground">Pending Approval</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Applications Statistics */}
-      <div>
-        <h2 className="text-xl font-bold text-white mb-4">Applications</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
-                  <FileText className="text-blue-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+20%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{applicationStats.total}</h3>
-              <p className="text-muted-foreground">Total Applications</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center">
-                  <FileText className="text-green-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-green-500">
-                  <TrendingUp size={16} />
-                  <span>+12%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{applicationStats.accepted}</h3>
-              <p className="text-muted-foreground">Accepted</p>
-            </CardContent>
-          </Card>
-          <Card className="glass-card border-white/5">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 bg-red-500/20 rounded-xl flex items-center justify-center">
-                  <FileText className="text-red-500 h-6 w-6" />
-                </div>
-                <div className="flex items-center gap-1 text-sm text-red-500">
-                  <TrendingUp size={16} />
-                  <span>+5%</span>
-                </div>
-              </div>
-              <h3 className="text-3xl font-bold text-white mb-1">{applicationStats.rejected}</h3>
-              <p className="text-muted-foreground">Rejected</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Charts Section */}
-      <div>
-        <h2 className="text-xl font-bold text-white mb-4">Growth Overview</h2>
-        <Card className="glass-card border-white/5">
-          <CardHeader>
-            <CardTitle className="text-white">Platform Growth</CardTitle>
-          </CardHeader>
-          <CardContent className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="p-6 bg-white/5 rounded-lg">
-                <h4 className="text-sm text-muted-foreground mb-2">Student Growth</h4>
-                <div className="h-32 flex items-end gap-1">
-                  {[40, 55, 45, 60, 75, 65, 80, 90, 85, 95].map((height, i) => (
+            <CardHeader>
+              <CardTitle className="text-white flex items-center gap-2">
+                <Brain className="h-5 w-5" /> Skill distribution
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {Object.entries(students.skillDistribution as Record<string, number>).map(([skill, count]) => (
+                <div key={skill} className="flex items-center gap-3">
+                  <span className="text-muted-foreground w-24 capitalize">{skill}</span>
+                  <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
                     <div
-                      key={i}
-                      className="flex-1 bg-primary/60 rounded-t"
-                      style={{ height: `${height}%` }}
+                      className="h-full bg-primary rounded-full"
+                      style={{
+                        width: `${Math.min(100, (count / Math.max(students.total, 1)) * 100)}%`,
+                      }}
                     />
-                  ))}
+                  </div>
+                  <span className="text-white text-sm w-8">{count}</span>
                 </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card className="glass-card border-white/5">
+            <CardHeader>
+              <CardTitle className="text-white flex items-center gap-2">
+                <Trophy className="h-5 w-5" /> Top performers (IRS)
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {students.topPerformers?.map((s: { fullName: string; score: number; tier: string }, i: number) => (
+                  <div key={i} className="flex justify-between p-3 bg-white/5 rounded-lg">
+                    <span className="text-white">{s.fullName}</span>
+                    <span className="text-primary font-bold">{s.score} · {s.tier}</span>
+                  </div>
+                ))}
               </div>
-              <div className="p-6 bg-white/5 rounded-lg">
-                <h4 className="text-sm text-muted-foreground mb-2">Company Growth</h4>
-                <div className="h-32 flex items-end gap-1">
-                  {[20, 25, 30, 35, 40, 45, 50, 55, 60, 65].map((height, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 bg-secondary/60 rounded-t"
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
+              <p className="text-sm text-muted-foreground mt-4">
+                Avg profile completion: {students.avgProfileCompletion}%
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="companies" className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard title="Total companies" value={companies.total} icon={Building2} />
+            <StatCard title="Verified" value={companies.verified} icon={Building2} color="bg-green-500/20 text-green-500" />
+            <StatCard title="Active" value={companies.active} icon={Building2} />
+            <StatCard title="Suspicious" value={companies.suspiciousCount} icon={Building2} color="bg-red-500/20 text-red-500" />
+          </div>
+          <Card className="glass-card border-white/5">
+            <CardHeader>
+              <CardTitle className="text-white">Hiring performance by company</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-96 overflow-y-auto">
+              {companies.postingFrequency?.slice(0, 15).map((c: {
+                companyName: string;
+                recentPostings: number;
+                hiringSuccessRate: number;
+                suspicious: boolean;
+              }) => (
+                <div
+                  key={c.companyName}
+                  className={cn(
+                    "flex justify-between p-3 rounded-lg",
+                    c.suspicious ? "bg-red-500/10 border border-red-500/20" : "bg-white/5"
+                  )}
+                >
+                  <div>
+                    <p className="text-white font-medium">{c.companyName}</p>
+                    <p className="text-xs text-muted-foreground">{c.recentPostings} posts (30d)</p>
+                  </div>
+                  <span className="text-primary font-bold">{c.hiringSuccessRate}% hire rate</span>
                 </div>
-              </div>
-              <div className="p-6 bg-white/5 rounded-lg">
-                <h4 className="text-sm text-muted-foreground mb-2">Internship Growth</h4>
-                <div className="h-32 flex items-end gap-1">
-                  {[30, 40, 35, 50, 45, 60, 55, 70, 65, 80].map((height, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 bg-green-500/60 rounded-t"
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
+              ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="internships" className="space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <StatCard title="Suspected spam apps" value={applications.spamCount} icon={BarChart3} color="bg-orange-500/20 text-orange-500" />
+            <StatCard title="Open disputes" value={applications.pipeline.openDisputes} icon={BarChart3} />
+          </div>
+          <Card className="glass-card border-white/5">
+            <CardHeader>
+              <CardTitle className="text-white">Top internships by applications</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-96 overflow-y-auto">
+              {internships.performance?.slice(0, 12).map((i: {
+                id: string;
+                title: string;
+                companyName: string;
+                applicationsCount: number;
+                acceptanceRate: number;
+                engagementScore: number;
+              }) => (
+                <div key={i.id} className="flex justify-between p-3 bg-white/5 rounded-lg">
+                  <div>
+                    <p className="text-white font-medium">{i.title}</p>
+                    <p className="text-xs text-muted-foreground">{i.companyName}</p>
+                  </div>
+                  <div className="text-right text-sm">
+                    <p className="text-white">{i.applicationsCount} apps</p>
+                    <p className="text-green-500">{i.acceptanceRate}% accepted</p>
+                  </div>
                 </div>
-              </div>
-              <div className="p-6 bg-white/5 rounded-lg">
-                <h4 className="text-sm text-muted-foreground mb-2">Application Growth</h4>
-                <div className="h-32 flex items-end gap-1">
-                  {[50, 60, 55, 70, 65, 80, 75, 90, 85, 100].map((height, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 bg-pink-500/60 rounded-t"
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+              ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

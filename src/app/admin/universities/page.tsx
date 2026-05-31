@@ -41,21 +41,15 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { collection, getDocs, doc, updateDoc, deleteDoc } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firestore";
-
-interface UniversityPartner {
-  userId: string;
-  institutionName: string;
-  region?: string;
-  email?: string;
-  isActive?: boolean;
-  isVerified?: boolean;
-  createdAt?: any;
-}
+import { adminFetch } from "@/lib/admin-fetch";
+import { CreateUserDialog } from "@/components/admin/create-user-dialog";
+import { UniversityPartner } from "@/types";
 
 export default function UniversitiesManagement() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [selectedUniversity, setSelectedUniversity] = useState<UniversityPartner | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -77,7 +71,7 @@ export default function UniversitiesManagement() {
   });
 
   // Filter universities based on search
-  const filteredUniversities = universities.filter(university =>
+  const filteredUniversities = universities.filter((university: UniversityPartner) =>
     university.institutionName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     university.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     university.region?.toLowerCase().includes(searchQuery.toLowerCase())
@@ -90,49 +84,45 @@ export default function UniversitiesManagement() {
     currentPage * itemsPerPage
   );
 
-  // Delete university mutation
+  const patchUniversityMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      data,
+    }: {
+      userId: string;
+      data: { isActive?: boolean; isVerified?: boolean };
+    }) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Update failed");
+      }
+    },
+    onSuccess: () => {
+      toast.success("University updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-universities"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => {
-      const universityRef = doc(db, "university_partners", userId);
-      return deleteDoc(universityRef);
+    mutationFn: async (userId: string) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Delete failed");
+      }
     },
     onSuccess: () => {
       toast.success("University deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-universities"] });
     },
-    onError: () => {
-      toast.error("Failed to delete university");
-    },
-  });
-
-  // Suspend/activate university mutation
-  const suspendMutation = useMutation({
-    mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) => {
-      const universityRef = doc(db, "university_partners", userId);
-      return updateDoc(universityRef, { isActive });
-    },
-    onSuccess: () => {
-      toast.success("University status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-universities"] });
-    },
-    onError: () => {
-      toast.error("Failed to update university status");
-    },
-  });
-
-  // Verify/unverify university mutation
-  const verifyMutation = useMutation({
-    mutationFn: ({ userId, isVerified }: { userId: string; isVerified: boolean }) => {
-      const universityRef = doc(db, "university_partners", userId);
-      return updateDoc(universityRef, { isVerified });
-    },
-    onSuccess: () => {
-      toast.success("University verification status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-universities"] });
-    },
-    onError: () => {
-      toast.error("Failed to update university verification");
-    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const handleDelete = (userId: string) => {
@@ -142,11 +132,11 @@ export default function UniversitiesManagement() {
   };
 
   const handleSuspend = (userId: string, currentStatus: boolean | undefined) => {
-    suspendMutation.mutate({ userId, isActive: !(currentStatus ?? true) });
+    patchUniversityMutation.mutate({ userId, data: { isActive: !(currentStatus ?? true) } });
   };
 
   const handleVerify = (userId: string, currentStatus: boolean | undefined) => {
-    verifyMutation.mutate({ userId, isVerified: !(currentStatus ?? false) });
+    patchUniversityMutation.mutate({ userId, data: { isVerified: !(currentStatus ?? false) } });
   };
 
   const handleView = (university: UniversityPartner) => {
@@ -168,6 +158,7 @@ export default function UniversitiesManagement() {
           <p className="text-muted-foreground">View and manage all university partners</p>
         </div>
         <Button
+          onClick={() => setIsCreateDialogOpen(true)}
           className={cn('bg-primary', 'hover:bg-primary/90', 'text-white')}
         >
           <Plus className={cn('mr-2', 'h-4', 'w-4')} />
@@ -217,7 +208,7 @@ export default function UniversitiesManagement() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedUniversities.map((university) => (
+                    {paginatedUniversities.map((university: UniversityPartner) => (
                       <TableRow key={university.userId} className="border-white/5">
                         <TableCell className={cn('text-white', 'font-medium')}>
                           {university.institutionName}
@@ -377,6 +368,16 @@ export default function UniversitiesManagement() {
           )}
         </DialogContent>
       </Dialog>
+
+      <CreateUserDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        role="university"
+        title="Create University Partner"
+        nameLabel="Institution Name"
+        namePlaceholder="University of Example"
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ["admin-universities"] })}
+      />
     </div>
   );
 }

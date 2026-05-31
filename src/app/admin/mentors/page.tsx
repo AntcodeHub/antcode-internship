@@ -1,194 +1,238 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Users,
   Search,
   Plus,
   Eye,
-  Edit,
   Ban,
   Trash2,
   ChevronLeft,
   ChevronRight,
   UserPlus,
-  Link
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
 } from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { collection, getDocs, doc, updateDoc, deleteDoc } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firestore";
+import { getAllStudentProfiles } from "@/lib/firestore";
+import { adminFetch } from "@/lib/admin-fetch";
+import { CreateUserDialog } from "@/components/admin/create-user-dialog";
+import { MentorUser, StudentProfile } from "@/types";
 
-interface Mentor {
-  userId: string;
-  fullName: string;
-  email?: string;
-  expertise?: string[];
-  assignedStudents?: string[];
-  isActive?: boolean;
-  createdAt?: any;
+function mapMentor(doc: { id: string; data: () => Record<string, unknown> }): MentorUser {
+  const data = doc.data();
+  return {
+    userId: doc.id,
+    fullName: (data.fullName as string) || (data.displayName as string) || "",
+    displayName: data.displayName as string | undefined,
+    email: data.email as string | undefined,
+    expertise: (data.expertise as string[]) || [],
+    assignedStudents: (data.assignedStudents as string[]) || [],
+    isActive: data.isActive as boolean | undefined,
+    createdAt: data.createdAt as MentorUser["createdAt"],
+  };
 }
 
 export default function MentorsManagement() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedMentor, setSelectedMentor] = useState<Mentor | null>(null);
+  const [selectedMentor, setSelectedMentor] = useState<MentorUser | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
+  const [assignedSelection, setAssignedSelection] = useState<string[]>([]);
+  const [studentSearch, setStudentSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   const queryClient = useQueryClient();
 
-  // Fetch all mentors (users with role 'mentor')
   const { data: mentors = [], isLoading } = useQuery({
     queryKey: ["admin-mentors"],
     queryFn: async () => {
       const usersRef = collection(db, "users");
       const querySnapshot = await getDocs(usersRef);
-      const mentorUsers = querySnapshot.docs
+      return querySnapshot.docs
         .filter((d) => d.data().role === "mentor")
-        .map((d) => ({ userId: d.id, ...d.data() } as Mentor));
-      return mentorUsers;
+        .map((d) => mapMentor({ id: d.id, data: () => d.data() }));
     },
   });
 
-  // Filter mentors based on search
-  const filteredMentors = mentors.filter(mentor =>
-    mentor.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    mentor.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    mentor.expertise?.some(exp => exp.toLowerCase().includes(searchQuery.toLowerCase()))
+  const { data: students = [] } = useQuery({
+    queryKey: ["admin-students-for-mentors"],
+    queryFn: getAllStudentProfiles,
+    enabled: isAssignDialogOpen,
+  });
+
+  useEffect(() => {
+    if (selectedMentor && isAssignDialogOpen) {
+      setAssignedSelection(selectedMentor.assignedStudents || []);
+    }
+  }, [selectedMentor, isAssignDialogOpen]);
+
+  const filteredMentors = mentors.filter(
+    (mentor) =>
+      mentor.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      mentor.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      mentor.expertise?.some((exp) => exp.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
-  // Pagination
-  const totalPages = Math.ceil(filteredMentors.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filteredMentors.length / itemsPerPage));
   const paginatedMentors = filteredMentors.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  // Delete mentor mutation
+  const patchMentorMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      data,
+    }: {
+      userId: string;
+      data: Record<string, unknown>;
+    }) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Update failed");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Mentor updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-mentors"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => {
-      const userRef = doc(db, "users", userId);
-      return deleteDoc(userRef);
+    mutationFn: async (userId: string) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Delete failed");
+      }
     },
     onSuccess: () => {
       toast.success("Mentor deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-mentors"] });
     },
-    onError: () => {
-      toast.error("Failed to delete mentor");
-    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
-  // Suspend/activate mentor mutation
-  const suspendMutation = useMutation({
-    mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) => {
-      const userRef = doc(db, "users", userId);
-      return updateDoc(userRef, { isActive });
+  const assignMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      assignedStudents,
+    }: {
+      userId: string;
+      assignedStudents: string[];
+    }) => {
+      await patchMentorMutation.mutateAsync({ userId, data: { assignedStudents } });
     },
     onSuccess: () => {
-      toast.success("Mentor status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-mentors"] });
+      toast.success("Students assigned successfully");
+      setIsAssignDialogOpen(false);
     },
-    onError: () => {
-      toast.error("Failed to update mentor status");
-    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const handleDelete = (userId: string) => {
-    if (confirm("Are you sure you want to delete this mentor?")) {
+    if (confirm("Delete this mentor from Auth and Firestore?")) {
       deleteMutation.mutate(userId);
     }
   };
 
   const handleSuspend = (userId: string, currentStatus: boolean | undefined) => {
-    suspendMutation.mutate({ userId, isActive: !(currentStatus ?? true) });
+    patchMentorMutation.mutate({ userId, data: { isActive: !(currentStatus ?? true) } });
   };
 
-  const handleView = (mentor: Mentor) => {
+  const handleView = (mentor: MentorUser) => {
     setSelectedMentor(mentor);
     setIsViewDialogOpen(true);
   };
 
-  const handleEdit = (mentor: Mentor) => {
-    setSelectedMentor(mentor);
-    setIsEditDialogOpen(true);
-  };
-
-  const handleAssign = (mentor: Mentor) => {
+  const handleAssign = (mentor: MentorUser) => {
     setSelectedMentor(mentor);
     setIsAssignDialogOpen(true);
   };
 
+  const toggleStudent = (studentId: string) => {
+    setAssignedSelection((prev) =>
+      prev.includes(studentId)
+        ? prev.filter((id) => id !== studentId)
+        : [...prev, studentId]
+    );
+  };
+
+  const filteredStudents = students.filter(
+    (s: StudentProfile) =>
+      s.fullName?.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.email?.toLowerCase().includes(studentSearch.toLowerCase()) ||
+      s.university?.toLowerCase().includes(studentSearch.toLowerCase())
+  );
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className={cn('flex', 'flex-col', 'sm:flex-row', 'justify-between', 'items-start', 'sm:items-center', 'gap-4')}>
+      <div className={cn("flex", "flex-col", "sm:flex-row", "justify-between", "items-start", "sm:items-center", "gap-4")}>
         <div>
-          <h1 className={cn('text-2xl', 'font-bold', 'text-white')}>Mentors Management</h1>
-          <p className="text-muted-foreground">View and manage all mentors</p>
+          <h1 className={cn("text-2xl", "font-bold", "text-white")}>Mentors Management</h1>
+          <p className="text-muted-foreground">Assign mentors to students and manage access</p>
         </div>
         <Button
-          className={cn('bg-primary', 'hover:bg-primary/90', 'text-white')}
+          onClick={() => setIsCreateDialogOpen(true)}
+          className={cn("bg-primary", "hover:bg-primary/90", "text-white")}
         >
-          <Plus className={cn('mr-2', 'h-4', 'w-4')} />
+          <Plus className={cn("mr-2", "h-4", "w-4")} />
           Add Mentor
         </Button>
       </div>
 
-      {/* Search */}
-      <Card className={cn('glass-card', 'border-white/5')}>
+      <Card className={cn("glass-card", "border-white/5")}>
         <CardContent className="p-6">
           <div className="relative">
-            <Search className={cn('absolute', 'left-3', 'top-1/2', '-translate-y-1/2', 'text-muted-foreground', 'h-4', 'w-4')} />
+            <Search className={cn("absolute", "left-3", "top-1/2", "-translate-y-1/2", "text-muted-foreground", "h-4", "w-4")} />
             <Input
               placeholder="Search by name, email, or expertise..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn('pl-10', 'bg-white/5', 'border-white/10', 'text-white', 'placeholder:text-muted-foreground')}
+              className={cn("pl-10", "bg-white/5", "border-white/10", "text-white")}
             />
           </div>
         </CardContent>
       </Card>
 
-      {/* Mentors Table */}
-      <Card className={cn('glass-card', 'border-white/5')}>
+      <Card className={cn("glass-card", "border-white/5")}>
         <CardContent className="p-6">
           {isLoading ? (
-            <div className={cn('flex', 'items-center', 'justify-center', 'py-12')}>
-              <div className={cn('animate-spin', 'rounded-full', 'h-8', 'w-8', 'border-b-2', 'border-primary')}></div>
+            <div className={cn("flex", "items-center", "justify-center", "py-12")}>
+              <div className={cn("animate-spin", "rounded-full", "h-8", "w-8", "border-b-2", "border-primary")} />
             </div>
           ) : paginatedMentors.length === 0 ? (
-            <div className={cn('text-center', 'py-12', 'text-muted-foreground')}>
-              No mentors found
-            </div>
+            <div className={cn("text-center", "py-12", "text-muted-foreground")}>No mentors found</div>
           ) : (
             <>
               <div className="overflow-x-auto">
@@ -198,126 +242,77 @@ export default function MentorsManagement() {
                       <TableHead className="text-muted-foreground">Name</TableHead>
                       <TableHead className="text-muted-foreground">Email</TableHead>
                       <TableHead className="text-muted-foreground">Expertise</TableHead>
-                      <TableHead className="text-muted-foreground">Assigned Students</TableHead>
+                      <TableHead className="text-muted-foreground">Assigned</TableHead>
                       <TableHead className="text-muted-foreground">Status</TableHead>
-                      <TableHead className="text-muted-foreground">Created</TableHead>
                       <TableHead className="text-muted-foreground">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedMentors.map((mentor) => (
-                      <TableRow key={mentor.userId} className="border-white/5">
-                        <TableCell className={cn('text-white', 'font-medium')}>
-                          {mentor.fullName || "N/A"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {mentor.email || "N/A"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          <div className={cn('flex', 'flex-wrap', 'gap-1')}>
-                            {mentor.expertise?.slice(0, 3).map((exp, idx) => (
-                              <span
-                                key={idx}
-                                className={cn('px-2', 'py-1', 'bg-primary/20', 'text-primary', 'rounded-full', 'text-xs')}
+                    {paginatedMentors.map((mentor) => {
+                      const isActive = mentor.isActive ?? true;
+                      return (
+                        <TableRow key={mentor.userId} className="border-white/5">
+                          <TableCell className={cn("text-white", "font-medium")}>
+                            {mentor.fullName || "N/A"}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{mentor.email || "N/A"}</TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {mentor.expertise?.slice(0, 2).join(", ") || "—"}
+                          </TableCell>
+                          <TableCell className="text-white">
+                            {mentor.assignedStudents?.length || 0}
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={cn(
+                                "px-2 py-1 rounded-full text-xs font-medium",
+                                isActive ? "bg-green-500/20 text-green-500" : "bg-red-500/20 text-red-500"
+                              )}
+                            >
+                              {isActive ? "Active" : "Suspended"}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button variant="ghost" size="sm" onClick={() => handleView(mentor)}>
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => handleAssign(mentor)} title="Assign students">
+                                <UserPlus className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => handleSuspend(mentor.userId, mentor.isActive)}>
+                                <Ban className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDelete(mentor.userId)}
+                                className="text-destructive hover:bg-destructive/10"
                               >
-                                {exp}
-                              </span>
-                            ))}
-                            {mentor.expertise && mentor.expertise.length > 3 && (
-                              <span className="text-muted-foreground text-xs">
-                                +{mentor.expertise.length - 3} more
-                              </span>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-white">
-                          {mentor.assignedStudents?.length || 0}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn(
-                              "px-2 py-1 rounded-full text-xs font-medium",
-                              mentor.isActive
-                                ? "bg-green-500/20 text-green-500"
-                                : "bg-red-500/20 text-red-500"
-                            )}
-                          >
-                            {mentor.isActive ? "Active" : "Suspended"}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {mentor.createdAt?.toDate().toLocaleDateString() || "N/A"}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleView(mentor)}
-                              className="text-white hover:bg-white/5"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleAssign(mentor)}
-                              className="text-white hover:bg-white/5"
-                            >
-                              <UserPlus className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleSuspend(mentor.userId, mentor.isActive)}
-                              className="text-white hover:bg-white/5"
-                            >
-                              <Ban className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDelete(mentor.userId)}
-                              className="text-destructive hover:bg-destructive/10"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
 
-              {/* Pagination */}
-              <div className={cn('flex', 'items-center', 'justify-between', 'mt-6')}>
-                <p className={cn('text-sm', 'text-muted-foreground')}>
-                  Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
-                  {Math.min(currentPage * itemsPerPage, filteredMentors.length)} of{" "}
-                  {filteredMentors.length} mentors
+              <div className={cn("flex", "items-center", "justify-between", "mt-6")}>
+                <p className={cn("text-sm", "text-muted-foreground")}>
+                  {filteredMentors.length} mentor(s)
                 </p>
-                <div className={cn('flex', 'items-center', 'gap-2')}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className={cn('border-white/10', 'hover:bg-white/5')}
-                  >
-                    <ChevronLeft className={cn('h-4', 'w-4')} />
+                <div className={cn("flex", "items-center", "gap-2")}>
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                    <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className={cn('text-sm', 'text-white')}>
+                  <span className={cn("text-sm", "text-white")}>
                     Page {currentPage} of {totalPages}
                   </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className={cn('border-white/10', 'hover:bg-white/5')}
-                  >
-                    <ChevronRight className={cn('h-4', 'w-4')} />
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                    <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -326,15 +321,14 @@ export default function MentorsManagement() {
         </CardContent>
       </Card>
 
-      {/* View Mentor Dialog */}
       <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-2xl')}>
+        <DialogContent className={cn("bg-[#13131A]", "border-white/10", "text-white", "max-w-2xl")}>
           <DialogHeader>
             <DialogTitle>Mentor Profile</DialogTitle>
           </DialogHeader>
           {selectedMentor && (
             <div className="space-y-4">
-              <div className={cn('grid', 'grid-cols-2', 'gap-4')}>
+              <div className={cn("grid", "grid-cols-2", "gap-4")}>
                 <div>
                   <Label className="text-muted-foreground">Name</Label>
                   <p className="text-white">{selectedMentor.fullName || "N/A"}</p>
@@ -349,26 +343,7 @@ export default function MentorsManagement() {
                 </div>
                 <div>
                   <Label className="text-muted-foreground">Status</Label>
-                  <p className="text-white">{selectedMentor.isActive ? "Active" : "Suspended"}</p>
-                </div>
-                <div className="col-span-2">
-                  <Label className="text-muted-foreground">Expertise</Label>
-                  <div className={cn('flex', 'flex-wrap', 'gap-2', 'mt-2')}>
-                    {selectedMentor.expertise?.map((exp) => (
-                      <span
-                        key={exp}
-                        className={cn('px-2', 'py-1', 'bg-primary/20', 'text-primary', 'rounded-full', 'text-sm')}
-                      >
-                        {exp}
-                      </span>
-                    )) || <p className="text-muted-foreground">No expertise listed</p>}
-                  </div>
-                </div>
-                <div className="col-span-2">
-                  <Label className="text-muted-foreground">Created</Label>
-                  <p className="text-white">
-                    {selectedMentor.createdAt?.toDate().toLocaleDateString() || "N/A"}
-                  </p>
+                  <p className="text-white">{(selectedMentor.isActive ?? true) ? "Active" : "Suspended"}</p>
                 </div>
               </div>
             </div>
@@ -376,37 +351,80 @@ export default function MentorsManagement() {
         </DialogContent>
       </Dialog>
 
-      {/* Assign Students Dialog */}
       <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
+        <DialogContent className={cn("bg-[#13131A]", "border-white/10", "text-white", "max-w-lg", "max-h-[85vh]", "overflow-hidden", "flex", "flex-col")}>
           <DialogHeader>
-            <DialogTitle>Assign Students to Mentor</DialogTitle>
+            <DialogTitle>Assign Students</DialogTitle>
           </DialogHeader>
           {selectedMentor && (
-            <div className="space-y-4">
-              <div>
-                <Label className="text-muted-foreground">Mentor</Label>
-                <p className="text-white">{selectedMentor.fullName || "N/A"}</p>
+            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
+              <p className="text-sm text-muted-foreground">
+                Mentor: <span className="text-white">{selectedMentor.fullName}</span>
+              </p>
+              <Input
+                placeholder="Search students..."
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                className={cn("bg-white/5", "border-white/10", "text-white")}
+              />
+              <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[200px] max-h-[320px]">
+                {filteredStudents.length === 0 ? (
+                  <p className="text-muted-foreground text-sm py-4 text-center">No students found</p>
+                ) : (
+                  filteredStudents.map((student) => (
+                    <label
+                      key={student.userId}
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-lg cursor-pointer border",
+                        assignedSelection.includes(student.userId)
+                          ? "border-primary/50 bg-primary/10"
+                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={assignedSelection.includes(student.userId)}
+                        onChange={() => toggleStudent(student.userId)}
+                        className="rounded border-white/20"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white font-medium truncate">{student.fullName}</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {student.university} · {student.email}
+                        </p>
+                      </div>
+                    </label>
+                  ))
+                )}
               </div>
-              <div>
-                <Label className="text-muted-foreground">Currently Assigned</Label>
-                <p className="text-white">{selectedMentor.assignedStudents?.length || 0} students</p>
-              </div>
-              <div className="space-y-2">
-                <p className={cn('text-sm', 'text-muted-foreground')}>
-                  Student assignment feature coming soon. This will allow you to assign specific students to mentors for guidance.
-                </p>
-                <Button
-                  onClick={() => setIsAssignDialogOpen(false)}
-                  className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
-                >
-                  Close
-                </Button>
-              </div>
+              <Button
+                onClick={() =>
+                  assignMutation.mutate({
+                    userId: selectedMentor.userId,
+                    assignedStudents: assignedSelection,
+                  })
+                }
+                disabled={assignMutation.isPending}
+                className={cn("w-full", "bg-primary", "hover:bg-primary/90")}
+              >
+                {assignMutation.isPending
+                  ? "Saving..."
+                  : `Save (${assignedSelection.length} selected)`}
+              </Button>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      <CreateUserDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        role="mentor"
+        title="Create Mentor Account"
+        nameLabel="Full Name"
+        namePlaceholder="Mentor name"
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ["admin-mentors"] })}
+      />
     </div>
   );
 }

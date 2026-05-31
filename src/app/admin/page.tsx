@@ -11,7 +11,8 @@ import {
   TrendingUp,
   ArrowRight,
   Plus,
-  ShieldCheck
+  ShieldCheck,
+  BarChart3
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,10 +24,12 @@ import { db } from "@/lib/firebase";
 import { StudentProfile, Company, Internship, Application } from "@/types";
 
 const quickActions = [
-  { title: "Create Student", description: "Add a new student manually", href: "/admin/students", icon: Users },
-  { title: "Create Company", description: "Add a new company manually", href: "/admin/companies", icon: Building2 },
-  { title: "Approve Internships", description: "Review pending internships", href: "/admin/internships", icon: ShieldCheck },
-  { title: "Manage Users", description: "View and manage all users", href: "/admin/users", icon: Users },
+  { title: "Internship approvals", description: "Approve, feature, and monitor postings", href: "/admin/internships", icon: Briefcase },
+  { title: "Applications control", description: "Spam, disputes, and overrides", href: "/admin/applications", icon: FileText },
+  { title: "Platform analytics", description: "DAU, conversions, skill insights", href: "/admin/analytics", icon: BarChart3 },
+  { title: "AI monitoring", description: "Match logs and weight tuning", href: "/admin/ai-monitoring", icon: ShieldCheck },
+  { title: "Moderation", description: "Reports, fraud, audit logs", href: "/admin/moderation", icon: ShieldCheck },
+  { title: "User control center", description: "Roles, bans, and access", href: "/admin/users", icon: Users },
 ];
 
 export default function AdminDashboard() {

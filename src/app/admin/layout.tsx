@@ -13,7 +13,14 @@ import {
   Settings, 
   LogOut,
   Menu,
-  X
+  X,
+  GraduationCap,
+  UserCog,
+  Shield,
+  Brain,
+  ScrollText,
+  Trophy,
+  Newspaper
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/use-app-store";
@@ -24,12 +31,18 @@ import { useProtectedRoute } from "@/hooks/use-protected-route";
 
 const sidebarItems = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/admin" },
+  { icon: Shield, label: "All Users", href: "/admin/users" },
   { icon: Users, label: "Students", href: "/admin/students" },
   { icon: Building2, label: "Companies", href: "/admin/companies" },
+  { icon: GraduationCap, label: "Universities", href: "/admin/universities" },
+  { icon: UserCog, label: "Mentors", href: "/admin/mentors" },
   { icon: Briefcase, label: "Internships", href: "/admin/internships" },
-  { icon: Users, label: "Users", href: "/admin/users" },
   { icon: FileText, label: "Applications", href: "/admin/applications" },
   { icon: BarChart3, label: "Analytics", href: "/admin/analytics" },
+  { icon: Brain, label: "AI Monitor", href: "/admin/ai-monitoring" },
+  { icon: Trophy, label: "Leaderboard", href: "/admin/leaderboard" },
+  { icon: ScrollText, label: "Moderation", href: "/admin/moderation" },
+  { icon: Newspaper, label: "Content", href: "/admin/content" },
   { icon: Bell, label: "Notifications", href: "/admin/notifications" },
   { icon: Settings, label: "Settings", href: "/admin/settings" },
 ];

@@ -3,318 +3,275 @@
 import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
-  Users,
   Search,
   Shield,
-  Ban,
   Trash2,
   ChevronLeft,
   ChevronRight,
   UserCheck,
   UserX,
   KeyRound,
-  Plus
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
 } from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { collection, doc, updateDoc, deleteDoc, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firestore";
-import { adminAuth } from "@/lib/firebase-admin";
+import { adminFetch } from "@/lib/admin-fetch";
+import { notifyPasswordResetResult } from "@/lib/password-reset-response";
+import { CreateUserDialog } from "@/components/admin/create-user-dialog";
+import { UserRole } from "@/types";
 
 interface User {
   uid: string;
   email: string;
-  role: string;
+  role: UserRole;
   displayName?: string;
   isActive?: boolean;
-  createdAt?: any;
+  isVerified?: boolean;
+  createdAt?: { toDate: () => Date };
 }
+
+const ROLE_FILTERS: { value: string; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "student", label: "Students" },
+  { value: "company", label: "Companies" },
+  { value: "university", label: "Universities" },
+  { value: "mentor", label: "Mentors" },
+  { value: "admin", label: "Admins" },
+];
+
+const ASSIGNABLE_ROLES: UserRole[] = [
+  "student",
+  "company",
+  "admin",
+  "university",
+  "mentor",
+];
 
 export default function UsersManagement() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [roleFilter, setRoleFilter] = useState("all");
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
-
-  // Create user form state
-  const [createEmail, setCreateEmail] = useState("");
-  const [createPassword, setCreatePassword] = useState("");
-  const [createRole, setCreateRole] = useState<string>('student');
-  const [createDisplayName, setCreateDisplayName] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Real-time fetch all users
   useEffect(() => {
     const usersRef = collection(db, "users");
-    const unsubscribe = onSnapshot(usersRef, (snapshot) => {
-      const usersData = snapshot.docs.map(
-        (d: any) => ({ uid: d.id, ...d.data() } as User)
-      );
-      setUsers(usersData);
-      setIsLoading(false);
-    }, (error) => {
-      console.error("Error fetching users:", error);
-      setIsLoading(false);
-    });
-
+    const unsubscribe = onSnapshot(
+      usersRef,
+      (snapshot) => {
+        const usersData = snapshot.docs.map(
+          (d) => ({ uid: d.id, ...d.data() } as User)
+        );
+        setUsers(usersData);
+        setIsLoading(false);
+      },
+      () => setIsLoading(false)
+    );
     return () => unsubscribe();
   }, []);
 
-  // Filter users based on search and role
-  const filteredUsers = users.filter(user => {
-    const matchesSearch = 
+  const filteredUsers = users.filter((user) => {
+    const matchesSearch =
       user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.displayName?.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesRole = roleFilter === 'all' || user.role === roleFilter;
-    
+    const matchesRole = roleFilter === "all" || user.role === roleFilter;
     return matchesSearch && matchesRole;
   });
 
-  // Pagination
-  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / itemsPerPage));
   const paginatedUsers = filteredUsers.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  // Change role mutation
-  const changeRoleMutation = useMutation({
-    mutationFn: async ({ userId, newRole }: { userId: string; newRole: string }) => {
-      const userRef = doc(db, "users", userId);
-      await updateDoc(userRef, { role: newRole });
-    },
-    onSuccess: () => {
-      toast.success("User role updated successfully");
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      setIsRoleDialogOpen(false);
-    },
-    onError: () => {
-      toast.error("Failed to update user role");
-    },
-  });
-
-  // Toggle account status mutation
-  const toggleStatusMutation = useMutation({
-    mutationFn: async ({ userId, isActive }: { userId: string; isActive: boolean }) => {
-      const userRef = doc(db, "users", userId);
-      await updateDoc(userRef, { isActive });
-    },
-    onSuccess: () => {
-      toast.success("Account status updated successfully");
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-    },
-    onError: () => {
-      toast.error("Failed to update account status");
-    },
-  });
-
-  // Delete user mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (userId: string) => {
-      const userRef = doc(db, "users", userId);
-      await deleteDoc(userRef);
-    },
-    onSuccess: () => {
-      toast.success("User deleted successfully");
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-    },
-    onError: () => {
-      toast.error("Failed to delete user");
-    },
-  });
-
-  // Reset password mutation
-  const resetPasswordMutation = useMutation({
-    mutationFn: async (email: string) => {
-      const link = await adminAuth.generatePasswordResetLink(email);
-      return link;
-    },
-    onSuccess: (link) => {
-      toast.success("Password reset link generated");
-      console.log("Password reset link:", link);
-      // In production, you would send this link via email
-      // For now, log it to console
-    },
-    onError: () => {
-      toast.error("Failed to generate password reset link");
-    },
-  });
-
-  // Create user mutation
-  const createUserMutation = useMutation({
-    mutationFn: async (userData: { email: string; password: string; role: string; displayName: string }) => {
-      const response = await fetch('/api/admin/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(userData),
+  const patchUserMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      data,
+    }: {
+      userId: string;
+      data: Record<string, unknown>;
+    }) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
       });
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.message || 'Failed to create user');
+        throw new Error(error.message || "Update failed");
+      }
+    },
+    onSuccess: () => toast.success("User updated successfully"),
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Delete failed");
+      }
+    },
+    onSuccess: () => toast.success("User deleted successfully"),
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const response = await adminFetch("/api/admin/users/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Reset failed");
       }
       return response.json();
     },
-    onSuccess: () => {
-      toast.success("User created successfully");
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      setIsCreateDialogOpen(false);
-      setCreateEmail("");
-      setCreatePassword("");
-      setCreateDisplayName("");
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Failed to create user");
-    },
+    onSuccess: notifyPasswordResetResult,
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const handleDelete = (userId: string) => {
-    if (confirm("Are you sure you want to delete this user? This action cannot be undone.")) {
+    if (confirm("Delete this user from Auth and Firestore? This cannot be undone.")) {
       deleteMutation.mutate(userId);
     }
   };
 
-  const handleToggleStatus = (userId: string, currentStatus: boolean) => {
-    toggleStatusMutation.mutate({ userId, isActive: !currentStatus });
+  const handleToggleStatus = (user: User) => {
+    const nextActive = !(user.isActive ?? true);
+    patchUserMutation.mutate({
+      userId: user.uid,
+      data: { isActive: nextActive },
+    });
   };
 
-  const handleChangeRole = (userId: string, newRole: string) => {
-    changeRoleMutation.mutate({ userId, newRole });
+  const handleChangeRole = (userId: string, newRole: UserRole) => {
+    patchUserMutation.mutate({ userId, data: { role: newRole } });
+    setIsRoleDialogOpen(false);
   };
 
   const handleResetPassword = (email: string) => {
-    if (confirm(`Send password reset link to ${email}?`)) {
+    if (confirm(`Generate password reset link for ${email}?`)) {
       resetPasswordMutation.mutate(email);
     }
   };
 
-  const handleCreateUser = () => {
-    if (!createEmail || !createPassword || !createRole) {
-      toast.error("Email, password, and role are required");
-      return;
-    }
-    createUserMutation.mutate({
-      email: createEmail,
-      password: createPassword,
-      role: createRole,
-      displayName: createDisplayName,
-    });
-  };
-
   const getRoleColor = (role: string) => {
     switch (role) {
-      case 'admin':
-        return 'bg-purple-500/20 text-purple-500';
-      case 'company':
-        return 'bg-blue-500/20 text-blue-500';
-      case 'student':
-        return 'bg-green-500/20 text-green-500';
-      case 'university':
-        return 'bg-yellow-500/20 text-yellow-500';
-      case 'mentor':
-        return 'bg-pink-500/20 text-pink-500';
+      case "admin":
+        return "bg-purple-500/20 text-purple-500";
+      case "company":
+        return "bg-blue-500/20 text-blue-500";
+      case "student":
+        return "bg-green-500/20 text-green-500";
+      case "university":
+        return "bg-yellow-500/20 text-yellow-500";
+      case "mentor":
+        return "bg-pink-500/20 text-pink-500";
       default:
-        return 'bg-gray-500/20 text-gray-500';
+        return "bg-gray-500/20 text-gray-500";
+    }
+  };
+
+  const formatDate = (value: User["createdAt"]) => {
+    if (!value) return "N/A";
+    try {
+      const date = typeof value.toDate === "function" ? value.toDate() : new Date(value as unknown as string);
+      return date.toLocaleDateString();
+    } catch {
+      return "N/A";
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className={cn('flex', 'flex-col', 'sm:flex-row', 'justify-between', 'items-start', 'sm:items-center', 'gap-4')}>
+      <div className={cn("flex", "flex-col", "sm:flex-row", "justify-between", "items-start", "sm:items-center", "gap-4")}>
         <div>
-          <h1 className={cn('text-2xl', 'font-bold', 'text-white')}>User Management</h1>
-          <p className="text-muted-foreground">View and manage all user accounts</p>
+          <h1 className={cn("text-2xl", "font-bold", "text-white")}>User Management</h1>
+          <p className="text-muted-foreground">
+            Core control center — all accounts, roles, and access
+          </p>
         </div>
         <Button
           onClick={() => setIsCreateDialogOpen(true)}
-          className={cn('bg-primary', 'hover:bg-primary/90', 'text-white')}
+          className={cn("bg-primary", "hover:bg-primary/90", "text-white")}
         >
-          <Plus className={cn('mr-2', 'h-4', 'w-4')} />
+          <Plus className={cn("mr-2", "h-4", "w-4")} />
           Create User
         </Button>
       </div>
 
-      {/* Search and Filter */}
-      <Card className={cn('glass-card', 'border-white/5')}>
+      <Card className={cn("glass-card", "border-white/5")}>
         <CardContent className="p-6">
-          <div className={cn('flex', 'flex-col', 'sm:flex-row', 'gap-4')}>
-            <div className={cn('relative', 'flex-1')}>
-              <Search className={cn('absolute', 'left-3', 'top-1/2', '-translate-y-1/2', 'text-muted-foreground', 'h-4', 'w-4')} />
+          <div className={cn("flex", "flex-col", "gap-4")}>
+            <div className="relative">
+              <Search className={cn("absolute", "left-3", "top-1/2", "-translate-y-1/2", "text-muted-foreground", "h-4", "w-4")} />
               <Input
                 placeholder="Search by email or name..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={cn('pl-10', 'bg-white/5', 'border-white/10', 'text-white', 'placeholder:text-muted-foreground')}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={cn("pl-10", "bg-white/5", "border-white/10", "text-white")}
               />
             </div>
-            <div className={cn('flex', 'gap-2')}>
-              <Button
-                variant={roleFilter === 'all' ? 'default' : 'outline'}
-                onClick={() => setRoleFilter('all')}
-                className={roleFilter === 'all' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                All
-              </Button>
-              <Button
-                variant={roleFilter === 'student' ? 'default' : 'outline'}
-                onClick={() => setRoleFilter('student')}
-                className={roleFilter === 'student' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Students
-              </Button>
-              <Button
-                variant={roleFilter === 'company' ? 'default' : 'outline'}
-                onClick={() => setRoleFilter('company')}
-                className={roleFilter === 'company' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Companies
-              </Button>
-              <Button
-                variant={roleFilter === 'admin' ? 'default' : 'outline'}
-                onClick={() => setRoleFilter('admin')}
-                className={roleFilter === 'admin' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Admins
-              </Button>
+            <div className={cn("flex", "flex-wrap", "gap-2")}>
+              {ROLE_FILTERS.map(({ value, label }) => (
+                <Button
+                  key={value}
+                  variant={roleFilter === value ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => {
+                    setRoleFilter(value);
+                    setCurrentPage(1);
+                  }}
+                  className={roleFilter === value ? "bg-primary" : "border-white/10 hover:bg-white/5"}
+                >
+                  {label}
+                </Button>
+              ))}
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Users Table */}
-      <Card className={cn('glass-card', 'border-white/5')}>
+      <Card className={cn("glass-card", "border-white/5")}>
         <CardContent className="p-6">
           {isLoading ? (
-            <div className={cn('flex', 'items-center', 'justify-center', 'py-12')}>
-              <div className={cn('animate-spin', 'rounded-full', 'h-8', 'w-8', 'border-b-2', 'border-primary')}></div>
+            <div className={cn("flex", "items-center", "justify-center", "py-12")}>
+              <div className={cn("animate-spin", "rounded-full", "h-8", "w-8", "border-b-2", "border-primary")} />
             </div>
           ) : paginatedUsers.length === 0 ? (
-            <div className={cn('text-center', 'py-12', 'text-muted-foreground')}>
-              No users found
-            </div>
+            <div className={cn("text-center", "py-12", "text-muted-foreground")}>No users found</div>
           ) : (
             <>
               <div className="overflow-x-auto">
@@ -330,116 +287,79 @@ export default function UsersManagement() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedUsers.map((user) => (
-                      <TableRow key={user.uid} className="border-white/5">
-                        <TableCell className={cn('text-white', 'font-medium')}>
-                          {user.email}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {user.displayName || "N/A"}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn(
-                              "px-2 py-1 rounded-full text-xs font-medium",
-                              getRoleColor(user.role)
-                            )}
-                          >
-                            {user.role}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn(
-                              "px-2 py-1 rounded-full text-xs font-medium",
-                              user.isActive
-                                ? "bg-green-500/20 text-green-500"
-                                : "bg-red-500/20 text-red-500"
-                            )}
-                          >
-                            {user.isActive ? "Active" : "Disabled"}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {user.createdAt?.toDate().toLocaleDateString() || "N/A"}
-                        </TableCell>
-                        <TableCell>
-                          <div className={cn('flex', 'items-center', 'gap-2')}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedUser(user);
-                                setIsRoleDialogOpen(true);
-                              }}
-                              className={cn('text-white', 'hover:bg-white/5')}
-                            >
-                              <Shield className={cn('h-4', 'w-4')} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleResetPassword(user.email)}
-                              className={cn('text-white', 'hover:bg-white/5')}
-                            >
-                              <KeyRound className={cn('h-4', 'w-4')} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleToggleStatus(user.uid, user.isActive || true)}
-                              className={cn('text-white', 'hover:bg-white/5')}
-                            >
-                              {user.isActive ? (
-                                <UserX className={cn('h-4', 'w-4')} />
-                              ) : (
-                                <UserCheck className={cn('h-4', 'w-4')} />
+                    {paginatedUsers.map((user) => {
+                      const isActive = user.isActive ?? true;
+                      return (
+                        <TableRow key={user.uid} className="border-white/5">
+                          <TableCell className={cn("text-white", "font-medium")}>{user.email}</TableCell>
+                          <TableCell className="text-muted-foreground">{user.displayName || "N/A"}</TableCell>
+                          <TableCell>
+                            <span className={cn("px-2 py-1 rounded-full text-xs font-medium", getRoleColor(user.role))}>
+                              {user.role}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={cn(
+                                "px-2 py-1 rounded-full text-xs font-medium",
+                                isActive ? "bg-green-500/20 text-green-500" : "bg-red-500/20 text-red-500"
                               )}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDelete(user.uid)}
-                              className={cn('text-destructive', 'hover:bg-destructive/10')}
                             >
-                              <Trash2 className={cn('h-4', 'w-4')} />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                              {isActive ? "Active" : "Suspended"}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{formatDate(user.createdAt)}</TableCell>
+                          <TableCell>
+                            <div className={cn("flex", "items-center", "gap-2")}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedUser(user);
+                                  setIsRoleDialogOpen(true);
+                                }}
+                                title="Change role"
+                              >
+                                <Shield className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => handleResetPassword(user.email)} title="Reset password">
+                                <KeyRound className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => handleToggleStatus(user)} title={isActive ? "Suspend" : "Activate"}>
+                                {isActive ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDelete(user.uid)}
+                                className="text-destructive hover:bg-destructive/10"
+                                title="Delete"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
 
-              {/* Pagination */}
-              <div className={cn('flex', 'items-center', 'justify-between', 'mt-6')}>
-                <p className={cn('text-sm', 'text-muted-foreground')}>
-                  Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
-                  {Math.min(currentPage * itemsPerPage, filteredUsers.length)} of{" "}
-                  {filteredUsers.length} users
+              <div className={cn("flex", "items-center", "justify-between", "mt-6")}>
+                <p className={cn("text-sm", "text-muted-foreground")}>
+                  Showing {(currentPage - 1) * itemsPerPage + 1} to{" "}
+                  {Math.min(currentPage * itemsPerPage, filteredUsers.length)} of {filteredUsers.length} users
                 </p>
-                <div className={cn('flex', 'items-center', 'gap-2')}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className={cn('border-white/10', 'hover:bg-white/5')}
-                  >
-                    <ChevronLeft className={cn('h-4', 'w-4')} />
+                <div className={cn("flex", "items-center", "gap-2")}>
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                    <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className={cn('text-sm', 'text-white')}>
+                  <span className={cn("text-sm", "text-white")}>
                     Page {currentPage} of {totalPages}
                   </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className={cn('border-white/10', 'hover:bg-white/5')}
-                  >
-                    <ChevronRight className={cn('h-4', 'w-4')} />
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                    <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -448,11 +368,10 @@ export default function UsersManagement() {
         </CardContent>
       </Card>
 
-      {/* Change Role Dialog */}
       <Dialog open={isRoleDialogOpen} onOpenChange={setIsRoleDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
+        <DialogContent className={cn("bg-[#13131A]", "border-white/10", "text-white")}>
           <DialogHeader>
-            <DialogTitle>Change User Role</DialogTitle>
+            <DialogTitle>Assign Role</DialogTitle>
           </DialogHeader>
           {selectedUser && (
             <div className="space-y-4">
@@ -462,90 +381,32 @@ export default function UsersManagement() {
               </div>
               <div>
                 <Label className="text-muted-foreground">Current Role</Label>
-                <p className="text-white">{selectedUser.role}</p>
+                <p className="text-white capitalize">{selectedUser.role}</p>
               </div>
-              <div>
-                <Label className="text-muted-foreground">New Role</Label>
-                <div className={cn('grid', 'grid-cols-2', 'gap-2', 'mt-2')}>
-                  {['student', 'company', 'admin', 'university', 'mentor'].map((role) => (
-                    <Button
-                      key={role}
-                      variant={selectedUser.role === role ? 'default' : 'outline'}
-                      onClick={() => handleChangeRole(selectedUser.uid, role)}
-                      className={selectedUser.role === role ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-                    >
-                      {role.charAt(0).toUpperCase() + role.slice(1)}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Create User Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-md')}>
-          <DialogHeader>
-            <DialogTitle>Create New User</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label className="text-muted-foreground">Email</Label>
-              <Input
-                type="email"
-                value={createEmail}
-                onChange={(e) => setCreateEmail(e.target.value)}
-                className={cn('bg-white/5', 'border-white/10', 'text-white')}
-                placeholder="user@example.com"
-              />
-            </div>
-            <div>
-              <Label className="text-muted-foreground">Password</Label>
-              <Input
-                type="password"
-                value={createPassword}
-                onChange={(e) => setCreatePassword(e.target.value)}
-                className={cn('bg-white/5', 'border-white/10', 'text-white')}
-                placeholder="••••••••"
-              />
-            </div>
-            <div>
-              <Label className="text-muted-foreground">Display Name</Label>
-              <Input
-                type="text"
-                value={createDisplayName}
-                onChange={(e) => setCreateDisplayName(e.target.value)}
-                className={cn('bg-white/5', 'border-white/10', 'text-white')}
-                placeholder="John Doe"
-              />
-            </div>
-            <div>
-              <Label className="text-muted-foreground">Role</Label>
-              <div className={cn('grid', 'grid-cols-2', 'gap-2', 'mt-2')}>
-                {['student', 'company', 'admin', 'university', 'mentor'].map((role) => (
+              <div className={cn("grid", "grid-cols-2", "gap-2")}>
+                {ASSIGNABLE_ROLES.map((role) => (
                   <Button
                     key={role}
-                    variant={createRole === role ? 'default' : 'outline'}
-                    onClick={() => setCreateRole(role)}
-                    className={createRole === role ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+                    variant={selectedUser.role === role ? "default" : "outline"}
+                    onClick={() => handleChangeRole(selectedUser.uid, role)}
+                    disabled={patchUserMutation.isPending}
+                    className={selectedUser.role === role ? "bg-primary" : "border-white/10 hover:bg-white/5"}
                   >
                     {role.charAt(0).toUpperCase() + role.slice(1)}
                   </Button>
                 ))}
               </div>
             </div>
-            <Button
-              onClick={handleCreateUser}
-              disabled={createUserMutation.isPending}
-              className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
-            >
-              {createUserMutation.isPending ? 'Creating...' : 'Create User'}
-            </Button>
-          </div>
+          )}
         </DialogContent>
       </Dialog>
+
+      <CreateUserDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        allowRoleSelect
+        title="Create User Account"
+      />
     </div>
   );
 }

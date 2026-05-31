@@ -147,7 +147,10 @@ export const createInternship = async (data: Omit<Internship, 'id' | 'createdAt'
   const collRef = collection(db, "internships");
   return addDoc(collRef, {
     ...data,
-    createdAt: Timestamp.now()
+    status: data.status ?? 'pending',
+    featured: data.featured ?? false,
+    flaggedAsFraud: data.flaggedAsFraud ?? false,
+    createdAt: Timestamp.now(),
   });
 };
 

@@ -46,6 +46,18 @@ export interface StudentProfile {
   verifiedCertifications: string[];
   isActive?: boolean;
   isVerified?: boolean;
+  mentorId?: string | null;
+  createdAt?: any;
+}
+
+export interface MentorUser {
+  userId: string;
+  fullName?: string;
+  displayName?: string;
+  email?: string;
+  expertise?: string[];
+  assignedStudents?: string[];
+  isActive?: boolean;
   createdAt?: any;
 }
 
@@ -56,6 +68,11 @@ export interface Assessment {
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   duration: number; // minutes
   questionsCount: number;
+  status?: 'active' | 'inactive';
+  description?: string;
+  companyId?: string;
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 export interface Challenge {
@@ -66,6 +83,10 @@ export interface Challenge {
   rewardPoints: number;
   deadline: any;
   participantsCount: number;
+  status?: 'active' | 'inactive';
+  companyId?: string;
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 export interface AICoachFeedback {
@@ -91,6 +112,8 @@ export interface Company {
   createdAt?: any;
 }
 
+export type InternshipStatus = 'pending' | 'approved' | 'rejected' | 'closed';
+
 export interface Internship {
   id: string;
   companyId: string;
@@ -104,7 +127,13 @@ export interface Internship {
   stipend?: string;
   deadline: any;
   createdAt: any;
-  status?: 'pending' | 'approved' | 'rejected' | 'closed';
+  updatedAt?: any;
+  status?: InternshipStatus;
+  featured?: boolean;
+  rejectionReason?: string;
+  flaggedAsFraud?: boolean;
+  adminNotes?: string;
+  viewCount?: number;
 }
 
 export interface Application {
@@ -119,12 +148,120 @@ export interface Application {
   interviewMeetingLink?: string;
   interviewNotes?: string;
   recruiterNotes?: string;
+  isSpam?: boolean;
+  adminOverride?: boolean;
+  adminOverrideReason?: string;
+  disputeStatus?: 'none' | 'open' | 'resolved';
+  disputeNotes?: string;
 }
+
+export interface PlatformSettings {
+  platformName: string;
+  contactEmail: string;
+  maintenanceMode: boolean;
+  registrationEnabled: boolean;
+  internshipApprovalMode: 'manual' | 'auto';
+  featureFlags: {
+    aiMatching: boolean;
+    leaderboard: boolean;
+  };
+  aiMatchingWeights: {
+    complementarySkills: number;
+    sharedSkills: number;
+    readinessScore: number;
+    regionMatch: number;
+  };
+  leaderboardCycle: 'weekly' | 'monthly';
+  termsOfService: string;
+  privacyPolicy: string;
+}
+
+export type ReportType =
+  | 'fake_profile'
+  | 'spam_internship'
+  | 'abusive_user'
+  | 'fraud'
+  | 'other';
+
+export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
+
+export interface ModerationReport {
+  id: string;
+  type: ReportType;
+  status: ReportStatus;
+  reporterId?: string;
+  targetType: 'user' | 'internship' | 'application' | 'company';
+  targetId: string;
+  reason: string;
+  adminNotes?: string;
+  createdAt: any;
+  resolvedAt?: any;
+  resolvedBy?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  adminId: string;
+  adminEmail?: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details?: Record<string, unknown>;
+  createdAt: any;
+}
+
+export interface AIMatchLog {
+  id: string;
+  requestedBy?: string;
+  skills: string[];
+  matchCount: number;
+  topMatchIds: string[];
+  flaggedIncorrect?: boolean;
+  createdAt: any;
+}
+
+export interface CMSPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  category: 'blog' | 'career_tip' | 'update' | 'resource';
+  published: boolean;
+  authorId?: string;
+  createdAt: any;
+  updatedAt?: any;
+}
+
+export interface LeaderboardConfig {
+  cycle: 'weekly' | 'monthly';
+  cycleStartedAt: any;
+  rewardsEnabled: boolean;
+  topRewardsDescription?: string;
+  cheatingFlags: string[];
+}
+
+export type NotificationType =
+  | 'application_update'
+  | 'challenge_invitation'
+  | 'rank_change'
+  | 'team_match'
+  | 'assessment_result'
+  | 'interview_scheduled'
+  | 'message'
+  | 'announcement'
+  | 'policy_update'
+  | 'system_alert'
+  | 'feature_update';
 
 export interface UniversityPartner {
   userId: string;
   institutionName: string;
   region?: string;
+  email?: string;
+  isActive?: boolean;
+  isVerified?: boolean;
+  createdAt?: any;
 }
 
 export interface UniversityPlacementStats {
@@ -137,15 +274,6 @@ export interface UniversityPlacementStats {
   interviewCount: number;
   byDepartment: { department: string; count: number; avgIrs: number }[];
 }
-
-export type NotificationType =
-  | 'application_update'
-  | 'challenge_invitation'
-  | 'rank_change'
-  | 'team_match'
-  | 'assessment_result'
-  | 'interview_scheduled'
-  | 'message';
 
 export interface Notification {
   id: string;

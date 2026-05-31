@@ -141,7 +141,14 @@ export default function InternshipsPage() {
       }
     }
     
-    return matchesSearch && matchesType && matchesStipend && matchesIRS;
+    const isPublic = !i.status || i.status === "approved";
+    return matchesSearch && matchesType && matchesStipend && matchesIRS && isPublic;
+  });
+
+  const sortedInternships = [...(filteredInternships || [])].sort((a, b) => {
+    if (a.featured && !b.featured) return -1;
+    if (!a.featured && b.featured) return 1;
+    return 0;
   });
 
   const handleApply = (internship: Internship) => {
@@ -183,7 +190,7 @@ export default function InternshipsPage() {
         <motion.div 
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          className={cn('bg-surface/50', 'backdrop-blur-md', 'border', 'border-white/5', 'p-6', 'rounded-[2rem]', 'flex', 'items-center', 'gap-6', 'shadow-2xl')}
+          className={cn('bg-surface/50', 'backdrop-blur-md', 'border', 'border-white/5', 'p-6', 'rounded-4xl', 'flex', 'items-center', 'gap-6', 'shadow-2xl')}
         >
           <div className={cn('w-14', 'h-14', 'rounded-2xl', 'bg-primary/10', 'flex', 'items-center', 'justify-center', 'text-primary', 'font-bold', 'shadow-inner')}>
             <Zap size={28} />
@@ -339,7 +346,7 @@ export default function InternshipsPage() {
 
       {/* Grid */}
       <div className={cn('grid', 'grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-3', 'gap-10', 'pt-4')}>
-        {filteredInternships?.map((internship: Internship, i: number | undefined) => (
+        {sortedInternships?.map((internship: Internship, i: number | undefined) => (
           <motion.div
             key={internship.id}
             initial={{ opacity: 0, y: 30 }}
@@ -411,7 +418,7 @@ export default function InternshipsPage() {
                   </Button>
                   <DialogContent className={cn('max-w-3xl', 'bg-surface', 'border-white/5', 'shadow-[0_0_100px_rgba(124,58,237,0.1)]', 'overflow-hidden', 'p-0', 'rounded-3xl')}>
                     <div className={cn('relative', 'h-40', 'bg-primary')}>
-                      <div className={cn('absolute', 'inset-0', 'bg-gradient-to-br', 'from-primary', 'via-accent', 'to-secondary', 'opacity-60')} />
+                      <div className={cn('absolute', 'inset-0', 'bg-linear-to-br', 'from-primary', 'via-accent', 'to-secondary', 'opacity-60')} />
                       <div className={cn('absolute', '-bottom-12', 'left-10')}>
                         <div className={cn('w-24', 'h-24', 'rounded-3xl', 'bg-surface', 'border-4', 'border-surface', 'shadow-2xl', 'flex', 'items-center', 'justify-center', 'overflow-hidden')}>
                            {internship.companyLogo ? (
@@ -495,7 +502,7 @@ export default function InternshipsPage() {
           </motion.div>
         ))}
 
-        {(!internships || filteredInternships?.length === 0) && (
+        {(!internships || sortedInternships?.length === 0) && (
           <div className={cn('col-span-full', 'py-32', 'text-center', 'space-y-6', 'rounded-[3rem]', 'border', 'border-dashed', 'border-white/10', 'bg-white/2')}>
             <div className={cn('w-24', 'h-24', 'rounded-full', 'bg-white/5', 'flex', 'items-center', 'justify-center', 'mx-auto', 'mb-6', 'shadow-inner')}>
               <Search size={48} className="text-muted-foreground" />

@@ -1,285 +1,299 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { 
-  FileText, 
-  Search, 
-  Eye, 
+import {
+  Search,
+  Eye,
   Trash2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  AlertOctagon,
+  Shield,
+  Scale,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { getApplications, deleteApplication } from "@/lib/firestore";
-import { Application } from "@/types";
+import { getApplications } from "@/lib/firestore";
+import { adminFetch } from "@/lib/admin-fetch";
+import { Application, ApplicationStatus } from "@/types";
+import { detectSpamApplications, computeApplicationPipeline } from "@/lib/admin-stats";
+import { StatCard } from "@/components/admin/stat-card";
+import { FileText, AlertTriangle } from "lucide-react";
+
+const STATUSES: ApplicationStatus[] = [
+  "Applied",
+  "Under Review",
+  "Interview",
+  "Accepted",
+  "Rejected",
+];
 
 export default function ApplicationsManagement() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
-  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [spamOnly, setSpamOnly] = useState(false);
+  const [selected, setSelected] = useState<Application | null>(null);
+  const [isViewOpen, setIsViewOpen] = useState(false);
+  const [overrideStatus, setOverrideStatus] = useState<ApplicationStatus>("Under Review");
+  const [overrideReason, setOverrideReason] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const itemsPerPage = 12;
 
   const queryClient = useQueryClient();
 
-  // Fetch all applications
   const { data: applications = [], isLoading } = useQuery({
     queryKey: ["admin-applications"],
     queryFn: getApplications,
   });
 
-  // Filter applications based on search and status
-  const filteredApplications = applications.filter(application => {
-    const matchesSearch = 
-      application.internshipId?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      application.companyId?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      application.studentId?.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesStatus = statusFilter === 'all' || application.status === statusFilter;
-    
-    return matchesSearch && matchesStatus;
+  const spamIds = useMemo(() => detectSpamApplications(applications), [applications]);
+  const pipeline = useMemo(() => computeApplicationPipeline(applications), [applications]);
+
+  const patchMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Record<string, unknown> }) => {
+      const res = await adminFetch(`/api/admin/applications/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Update failed");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Application updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-applications"] });
+      setIsViewOpen(false);
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
-  // Pagination
-  const totalPages = Math.ceil(filteredApplications.length / itemsPerPage);
-  const paginatedApplications = filteredApplications.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
-  // Delete application mutation
   const deleteMutation = useMutation({
-    mutationFn: (applicationId: string) => deleteApplication(applicationId),
+    mutationFn: async (id: string) => {
+      const res = await adminFetch(`/api/admin/applications/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+    },
     onSuccess: () => {
-      toast.success("Application deleted successfully");
+      toast.success("Application removed");
       queryClient.invalidateQueries({ queryKey: ["admin-applications"] });
     },
-    onError: () => {
-      toast.error("Failed to delete application");
-    },
   });
 
-  const handleDelete = (applicationId: string) => {
-    if (confirm("Are you sure you want to delete this application?")) {
-      deleteMutation.mutate(applicationId);
-    }
-  };
+  const filtered = applications.filter((app) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      app.internshipId?.toLowerCase().includes(q) ||
+      app.studentId?.toLowerCase().includes(q) ||
+      app.companyId?.toLowerCase().includes(q);
+    const matchesStatus = statusFilter === "all" || app.status === statusFilter;
+    const isSpam = spamIds.has(app.id) || app.isSpam;
+    const matchesSpam = !spamOnly || isSpam;
+    return matchesSearch && matchesStatus && matchesSpam;
+  });
 
-  const handleView = (application: Application) => {
-    setSelectedApplication(application);
-    setIsViewDialogOpen(true);
-  };
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'Accepted':
-        return 'bg-green-500/20 text-green-500';
-      case 'Rejected':
-        return 'bg-red-500/20 text-red-500';
-      case 'Interview':
-        return 'bg-blue-500/20 text-blue-500';
-      case 'Under Review':
-        return 'bg-yellow-500/20 text-yellow-500';
+      case "Accepted":
+        return "bg-green-500/20 text-green-500";
+      case "Rejected":
+        return "bg-red-500/20 text-red-500";
+      case "Interview":
+        return "bg-blue-500/20 text-blue-500";
+      case "Under Review":
+        return "bg-yellow-500/20 text-yellow-500";
       default:
-        return 'bg-gray-500/20 text-gray-500';
+        return "bg-gray-500/20 text-gray-500";
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Applications</h1>
-          <p className="text-muted-foreground">View and manage all internship applications</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-white">Applications Control</h1>
+        <p className="text-muted-foreground">
+          Platform-wide applications, spam detection, disputes, and emergency overrides
+        </p>
       </div>
 
-      {/* Search and Filter */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total applications" value={applications.length} icon={FileText} />
+        <StatCard
+          title="Suspected spam"
+          value={pipeline.spamCount}
+          icon={AlertTriangle}
+          color="bg-orange-500/20 text-orange-500"
+        />
+        <StatCard
+          title="Open disputes"
+          value={pipeline.openDisputes}
+          icon={Scale}
+          color="bg-blue-500/20 text-blue-500"
+        />
+        <StatCard
+          title="Accepted"
+          value={pipeline.stages.find((s) => s.status === "Accepted")?.count ?? 0}
+          icon={Shield}
+          color="bg-green-500/20 text-green-500"
+        />
+      </div>
+
       <Card className="glass-card border-white/5">
         <CardContent className="p-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
-              <Input
-                placeholder="Search by internship, company, or student ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10 text-white placeholder:text-muted-foreground"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant={statusFilter === 'all' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('all')}
-                className={statusFilter === 'all' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                All
-              </Button>
-              <Button
-                variant={statusFilter === 'Applied' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('Applied')}
-                className={statusFilter === 'Applied' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Applied
-              </Button>
-              <Button
-                variant={statusFilter === 'Under Review' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('Under Review')}
-                className={statusFilter === 'Under Review' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Under Review
-              </Button>
-              <Button
-                variant={statusFilter === 'Interview' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('Interview')}
-                className={statusFilter === 'Interview' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Interview
-              </Button>
-              <Button
-                variant={statusFilter === 'Accepted' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('Accepted')}
-                className={statusFilter === 'Accepted' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Accepted
-              </Button>
-              <Button
-                variant={statusFilter === 'Rejected' ? 'default' : 'outline'}
-                onClick={() => setStatusFilter('Rejected')}
-                className={statusFilter === 'Rejected' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
-              >
-                Rejected
-              </Button>
-            </div>
+          <p className="text-sm text-muted-foreground mb-3">Pipeline health</p>
+          <div className="flex flex-wrap gap-3">
+            {pipeline.stages.map((stage) => (
+              <div key={stage.status} className="px-4 py-2 rounded-lg bg-white/5">
+                <span className="text-white font-medium">{stage.count}</span>
+                <span className="text-muted-foreground text-sm ml-2">{stage.status}</span>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
 
-      {/* Applications Table */}
+      <Card className="glass-card border-white/5">
+        <CardContent className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search student, company, internship IDs..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 bg-white/5 border-white/10 text-white"
+              />
+            </div>
+            <Button
+              variant={spamOnly ? "default" : "outline"}
+              onClick={() => setSpamOnly(!spamOnly)}
+              className={spamOnly ? "bg-orange-600" : "border-white/10"}
+            >
+              <AlertOctagon className="h-4 w-4 mr-2" />
+              Spam only
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={statusFilter === "all" ? "default" : "outline"} onClick={() => setStatusFilter("all")}>
+              All
+            </Button>
+            {STATUSES.map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={statusFilter === s ? "default" : "outline"}
+                onClick={() => setStatusFilter(s)}
+              >
+                {s}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       <Card className="glass-card border-white/5">
         <CardContent className="p-6">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-            </div>
-          ) : paginatedApplications.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              No applications found
+            <div className="flex justify-center py-12">
+              <div className="animate-spin h-8 w-8 border-b-2 border-primary rounded-full" />
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-white/10">
-                      <TableHead className="text-muted-foreground">Student ID</TableHead>
-                      <TableHead className="text-muted-foreground">Company ID</TableHead>
-                      <TableHead className="text-muted-foreground">Internship ID</TableHead>
-                      <TableHead className="text-muted-foreground">Status</TableHead>
-                      <TableHead className="text-muted-foreground">Applied Date</TableHead>
-                      <TableHead className="text-muted-foreground">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {paginatedApplications.map((application) => (
-                      <TableRow key={application.id} className="border-white/5">
-                        <TableCell className="text-white font-medium">
-                          {application.studentId}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {application.companyId}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {application.internshipId}
-                        </TableCell>
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-white/10">
+                    <TableHead className="text-muted-foreground">Student</TableHead>
+                    <TableHead className="text-muted-foreground">Internship</TableHead>
+                    <TableHead className="text-muted-foreground">Status</TableHead>
+                    <TableHead className="text-muted-foreground">Flags</TableHead>
+                    <TableHead className="text-muted-foreground">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paginated.map((app) => {
+                    const isSpam = spamIds.has(app.id) || app.isSpam;
+                    return (
+                      <TableRow key={app.id} className="border-white/5">
+                        <TableCell className="text-white text-xs font-mono">{app.studentId.slice(0, 10)}…</TableCell>
+                        <TableCell className="text-muted-foreground text-xs font-mono">{app.internshipId.slice(0, 10)}…</TableCell>
                         <TableCell>
-                          <span
-                            className={cn(
-                              "px-2 py-1 rounded-full text-xs font-medium",
-                              getStatusColor(application.status)
-                            )}
-                          >
-                            {application.status}
+                          <span className={cn("px-2 py-1 rounded-full text-xs", getStatusColor(app.status))}>
+                            {app.status}
+                            {app.adminOverride && " *"}
                           </span>
                         </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {application.appliedAt?.toDate().toLocaleDateString() || "N/A"}
+                        <TableCell>
+                          <div className="flex gap-1">
+                            {isSpam && <span className="text-xs text-orange-500">spam</span>}
+                            {app.disputeStatus === "open" && <span className="text-xs text-blue-400">dispute</span>}
+                          </div>
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
+                          <div className="flex gap-1">
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleView(application)}
-                              className="text-white hover:bg-white/5"
+                              onClick={() => {
+                                setSelected(app);
+                                setOverrideStatus(app.status);
+                                setIsViewOpen(true);
+                              }}
                             >
                               <Eye className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleDelete(application.id)}
-                              className="text-destructive hover:bg-destructive/10"
+                              onClick={() => patchMutation.mutate({ id: app.id, data: { isSpam: true } })}
+                            >
+                              <AlertOctagon className="h-4 w-4 text-orange-500" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive"
+                              onClick={() => {
+                                if (confirm("Delete application?")) deleteMutation.mutate(app.id);
+                              }}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Pagination */}
-              <div className="flex items-center justify-between mt-6">
-                <p className="text-sm text-muted-foreground">
-                  Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
-                  {Math.min(currentPage * itemsPerPage, filteredApplications.length)} of{" "}
-                  {filteredApplications.length} applications
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="border-white/10 hover:bg-white/5"
-                  >
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              <div className="flex justify-between mt-4 text-sm text-muted-foreground">
+                <span>{filtered.length} results</span>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)}>
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className="text-sm text-white">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="border-white/10 hover:bg-white/5"
-                  >
+                  <Button size="sm" variant="outline" disabled={currentPage === totalPages} onClick={() => setCurrentPage((p) => p + 1)}>
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -289,70 +303,68 @@ export default function ApplicationsManagement() {
         </CardContent>
       </Card>
 
-      {/* View Application Dialog */}
-      <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
-        <DialogContent className="bg-[#13131A] border-white/10 text-white max-w-2xl">
+      <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
+        <DialogContent className="bg-[#13131A] border-white/10 text-white max-w-md">
           <DialogHeader>
-            <DialogTitle>Application Details</DialogTitle>
+            <DialogTitle>Application control</DialogTitle>
           </DialogHeader>
-          {selectedApplication && (
+          {selected && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-muted-foreground">Student ID</Label>
-                  <p className="text-white">{selectedApplication.studentId}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Company ID</Label>
-                  <p className="text-white">{selectedApplication.companyId}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Internship ID</Label>
-                  <p className="text-white">{selectedApplication.internshipId}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Status</Label>
-                  <p className="text-white">{selectedApplication.status}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Applied Date</Label>
-                  <p className="text-white">
-                    {selectedApplication.appliedAt?.toDate().toLocaleDateString() || "N/A"}
-                  </p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Updated Date</Label>
-                  <p className="text-white">
-                    {selectedApplication.updatedAt?.toDate().toLocaleDateString() || "N/A"}
-                  </p>
+              <p className="text-sm text-muted-foreground font-mono">ID: {selected.id}</p>
+              <div>
+                <Label>Override status (emergency)</Label>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {STATUSES.map((s) => (
+                    <Button
+                      key={s}
+                      size="sm"
+                      variant={overrideStatus === s ? "default" : "outline"}
+                      onClick={() => setOverrideStatus(s)}
+                    >
+                      {s}
+                    </Button>
+                  ))}
                 </div>
               </div>
-              {selectedApplication.interviewScheduledAt && (
-                <div>
-                  <Label className="text-muted-foreground">Interview Scheduled</Label>
-                  <p className="text-white">
-                    {selectedApplication.interviewScheduledAt.toDate().toLocaleString()}
-                  </p>
-                </div>
-              )}
-              {selectedApplication.interviewMeetingLink && (
-                <div>
-                  <Label className="text-muted-foreground">Interview Meeting Link</Label>
-                  <p className="text-white">{selectedApplication.interviewMeetingLink}</p>
-                </div>
-              )}
-              {selectedApplication.interviewNotes && (
-                <div>
-                  <Label className="text-muted-foreground">Interview Notes</Label>
-                  <p className="text-white">{selectedApplication.interviewNotes}</p>
-                </div>
-              )}
-              {selectedApplication.recruiterNotes && (
-                <div>
-                  <Label className="text-muted-foreground">Recruiter Notes</Label>
-                  <p className="text-white">{selectedApplication.recruiterNotes}</p>
-                </div>
-              )}
+              <div>
+                <Label>Override reason</Label>
+                <Textarea
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  className="bg-white/5 border-white/10 mt-1"
+                  placeholder="Dispute resolution notes..."
+                />
+              </div>
+              <Button
+                className="w-full bg-primary"
+                onClick={() =>
+                  patchMutation.mutate({
+                    id: selected.id,
+                    data: {
+                      status: overrideStatus,
+                      adminOverrideReason: overrideReason || "Admin override",
+                    },
+                  })
+                }
+              >
+                Apply override
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full border-white/10"
+                onClick={() =>
+                  patchMutation.mutate({
+                    id: selected.id,
+                    data: {
+                      disputeStatus: selected.disputeStatus === "open" ? "resolved" : "open",
+                      disputeNotes: overrideReason,
+                    },
+                  })
+                }
+              >
+                <Scale className="h-4 w-4 mr-2" />
+                {selected.disputeStatus === "open" ? "Resolve dispute" : "Open dispute"}
+              </Button>
             </div>
           )}
         </DialogContent>

@@ -208,10 +208,30 @@ npm run dev
 
 ## 🔐 Security Architecture
 
-* Firestore security rules for client access
-* Firebase Admin SDK for server APIs
+* Firestore security rules for client access (`firestore.rules`)
+* Firebase Admin SDK for server APIs (bypasses rules; used for admin user lifecycle)
 * Role-based authorization (RBAC)
 * Protected routes middleware
+
+### Deploy Firestore rules
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+Rules enforce: admins manage users via client reads; privileged fields (`role`, `isActive`, `isVerified`, `mentorId`) cannot be changed by non-admins; company/student/application access is scoped by ownership.
+
+### Admin password reset email
+
+Set in `.env.local`:
+
+```env
+RESEND_API_KEY=re_...
+EMAIL_FROM=AntCode <noreply@yourdomain.com>
+NEXT_PUBLIC_APP_URL=https://your-app.com
+```
+
+When configured, `POST /api/admin/users/reset-password` sends the reset link via [Resend](https://resend.com). If not configured, the API returns the link for the admin UI to copy to the clipboard.
 
 ---
 

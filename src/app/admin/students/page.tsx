@@ -14,7 +14,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
-  ShieldX
+  ShieldX,
+  KeyRound
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,8 +44,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { getAllStudentProfiles, updateStudentProfile, deleteStudentProfile } from "@/lib/firestore";
+import { getAllStudentProfiles } from "@/lib/firestore";
 import { StudentProfile } from "@/types";
+import { adminFetch } from "@/lib/admin-fetch";
+import { notifyPasswordResetResult } from "@/lib/password-reset-response";
+import { CreateUserDialog } from "@/components/admin/create-user-dialog";
 
 export default function StudentsManagement() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -77,42 +81,61 @@ export default function StudentsManagement() {
     currentPage * itemsPerPage
   );
 
-  // Delete student mutation
+  const patchStudentMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      data,
+    }: {
+      userId: string;
+      data: { isActive?: boolean; isVerified?: boolean };
+    }) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Update failed");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Student updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-students"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => deleteStudentProfile(userId),
+    mutationFn: async (userId: string) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Delete failed");
+      }
+    },
     onSuccess: () => {
       toast.success("Student deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-students"] });
     },
-    onError: () => {
-      toast.error("Failed to delete student");
-    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
-  // Suspend/activate student mutation
-  const suspendMutation = useMutation({
-    mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) =>
-      updateStudentProfile(userId, { isActive }),
-    onSuccess: () => {
-      toast.success("Student status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-students"] });
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const response = await adminFetch("/api/admin/users/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Reset failed");
+      }
+      return response.json();
     },
-    onError: () => {
-      toast.error("Failed to update student status");
-    },
-  });
-
-  // Verify/unverify student mutation
-  const verifyMutation = useMutation({
-    mutationFn: ({ userId, isVerified }: { userId: string; isVerified: boolean }) =>
-      updateStudentProfile(userId, { isVerified }),
-    onSuccess: () => {
-      toast.success("Student verification status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-students"] });
-    },
-    onError: () => {
-      toast.error("Failed to update student verification");
-    },
+    onSuccess: notifyPasswordResetResult,
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const handleDelete = (userId: string) => {
@@ -122,11 +145,21 @@ export default function StudentsManagement() {
   };
 
   const handleSuspend = (userId: string, currentStatus: boolean) => {
-    suspendMutation.mutate({ userId, isActive: !currentStatus });
+    patchStudentMutation.mutate({ userId, data: { isActive: !currentStatus } });
   };
 
   const handleVerify = (userId: string, currentStatus: boolean | undefined) => {
-    verifyMutation.mutate({ userId, isVerified: !(currentStatus ?? false) });
+    patchStudentMutation.mutate({ userId, data: { isVerified: !(currentStatus ?? false) } });
+  };
+
+  const handleResetPassword = (email?: string) => {
+    if (!email) {
+      toast.error("Student has no email on file");
+      return;
+    }
+    if (confirm(`Generate password reset link for ${email}?`)) {
+      resetPasswordMutation.mutate(email);
+    }
   };
 
   const handleView = (student: StudentProfile) => {
@@ -254,6 +287,13 @@ export default function StudentsManagement() {
                               >
                                 <Eye className={cn('mr-2', 'h-4', 'w-4')} />
                                 View Profile
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleResetPassword(student.email)}
+                                className={cn('text-white', 'hover:bg-white/5')}
+                              >
+                                <KeyRound className={cn('mr-2', 'h-4', 'w-4')} />
+                                Reset Password
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => handleEdit(student)}
@@ -398,25 +438,15 @@ export default function StudentsManagement() {
         </DialogContent>
       </Dialog>
 
-      {/* Create Student Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-2xl')}>
-          <DialogHeader>
-            <DialogTitle>Create New Student</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className={cn('text-sm', 'text-muted-foreground')}>
-              Manual student creation requires Firebase Admin SDK to create auth accounts. This feature is coming soon.
-            </p>
-            <Button
-              onClick={() => setIsCreateDialogOpen(false)}
-              className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
-            >
-              Close
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateUserDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        role="student"
+        title="Create Student Account"
+        nameLabel="Full Name"
+        namePlaceholder="Student full name"
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ["admin-students"] })}
+      />
     </div>
   );
 }

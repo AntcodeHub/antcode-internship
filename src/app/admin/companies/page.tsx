@@ -37,7 +37,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { getAllCompanies, updateCompanyProfile, deleteCompanyProfile } from "@/lib/firestore";
+import { getAllCompanies } from "@/lib/firestore";
+import { adminFetch } from "@/lib/admin-fetch";
+import { CreateUserDialog } from "@/components/admin/create-user-dialog";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firestore";
 import { Company, Internship } from "@/types";
@@ -87,42 +89,45 @@ export default function CompaniesManagement() {
     currentPage * itemsPerPage
   );
 
-  // Delete company mutation
+  const patchCompanyMutation = useMutation({
+    mutationFn: async ({
+      userId,
+      data,
+    }: {
+      userId: string;
+      data: { isActive?: boolean; isVerified?: boolean };
+    }) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Update failed");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Company updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-companies"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => deleteCompanyProfile(userId),
+    mutationFn: async (userId: string) => {
+      const response = await adminFetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Delete failed");
+      }
+    },
     onSuccess: () => {
       toast.success("Company deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-companies"] });
     },
-    onError: () => {
-      toast.error("Failed to delete company");
-    },
-  });
-
-  // Suspend/activate company mutation
-  const suspendMutation = useMutation({
-    mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) =>
-      updateCompanyProfile(userId, { isActive }),
-    onSuccess: () => {
-      toast.success("Company status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-companies"] });
-    },
-    onError: () => {
-      toast.error("Failed to update company status");
-    },
-  });
-
-  // Verify/unverify company mutation
-  const verifyMutation = useMutation({
-    mutationFn: ({ userId, isVerified }: { userId: string; isVerified: boolean }) =>
-      updateCompanyProfile(userId, { isVerified }),
-    onSuccess: () => {
-      toast.success("Company verification status updated");
-      queryClient.invalidateQueries({ queryKey: ["admin-companies"] });
-    },
-    onError: () => {
-      toast.error("Failed to update company verification");
-    },
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const handleDelete = (userId: string) => {
@@ -132,11 +137,11 @@ export default function CompaniesManagement() {
   };
 
   const handleSuspend = (userId: string, currentStatus: boolean | undefined) => {
-    suspendMutation.mutate({ userId, isActive: !(currentStatus ?? true) });
+    patchCompanyMutation.mutate({ userId, data: { isActive: !(currentStatus ?? true) } });
   };
 
   const handleVerify = (userId: string, currentStatus: boolean | undefined) => {
-    verifyMutation.mutate({ userId, isVerified: !(currentStatus ?? false) });
+    patchCompanyMutation.mutate({ userId, data: { isVerified: !(currentStatus ?? false) } });
   };
 
   const handleView = (company: Company) => {
@@ -406,25 +411,15 @@ export default function CompaniesManagement() {
         </DialogContent>
       </Dialog>
 
-      {/* Create Company Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
-          <DialogHeader>
-            <DialogTitle>Create New Company</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className={cn('text-sm', 'text-muted-foreground')}>
-              Company accounts are created directly in the database by admins. This feature is for manual creation only.
-            </p>
-            <Button
-              onClick={() => setIsCreateDialogOpen(false)}
-              className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
-            >
-              Close
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateUserDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        role="company"
+        title="Create Company Account"
+        nameLabel="Company Name"
+        namePlaceholder="Acme Inc."
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ["admin-companies"] })}
+      />
 
       {/* View Internships Dialog */}
       <Dialog open={isInternshipsDialogOpen} onOpenChange={setIsInternshipsDialogOpen}>

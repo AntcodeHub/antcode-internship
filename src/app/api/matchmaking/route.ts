@@ -92,8 +92,20 @@ export async function POST(request: Request) {
     // Sort by compatibility score
     potentialMatches.sort((a, b) => b.compatibilityScore - a.compatibilityScore);
 
+    const topMatches = potentialMatches.slice(0, 10);
+
+    await adminDb.collection('ai_match_logs').add({
+      requestedBy: userId || null,
+      skills,
+      preferredRole: preferredRole || null,
+      matchCount: potentialMatches.length,
+      topMatchIds: topMatches.map((m) => m.userId),
+      flaggedIncorrect: false,
+      createdAt: new Date(),
+    });
+
     return NextResponse.json({
-      matches: potentialMatches.slice(0, 10),
+      matches: topMatches,
       totalMatches: potentialMatches.length,
       searchCriteria: { skills, preferredRole, region, university },
     });

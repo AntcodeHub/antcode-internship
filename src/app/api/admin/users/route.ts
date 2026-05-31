@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
+import { requireAdmin } from '@/lib/admin-api-auth';
+import { UserRole } from '@/types';
 
 export async function POST(request: Request) {
+  const authResult = await requireAdmin(request);
+  if (authResult.error) return authResult.error;
+
   try {
     const body = await request.json();
     const { email, password, role, displayName } = body;
@@ -20,14 +25,18 @@ export async function POST(request: Request) {
       displayName: displayName || '',
     });
 
-    // Create user document in Firestore
+    const isPendingVerification = role === 'company' || role === 'university';
+
     await adminDb.collection('users').doc(userRecord.uid).set({
       id: userRecord.uid,
       email: userRecord.email,
       displayName: displayName || '',
+      fullName: role === 'mentor' ? displayName || '' : undefined,
       role,
       isActive: true,
-      isVerified: role === 'company' || role === 'university' ? false : true,
+      isVerified: isPendingVerification ? false : role !== 'student',
+      expertise: role === 'mentor' ? [] : undefined,
+      assignedStudents: role === 'mentor' ? [] : undefined,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -82,6 +91,8 @@ export async function POST(request: Request) {
         createdAt: new Date(),
       });
     }
+
+    await adminAuth.setCustomUserClaims(userRecord.uid, { role: role as UserRole });
 
     return NextResponse.json({
       message: 'User created successfully',

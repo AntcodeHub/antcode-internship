@@ -20,10 +20,12 @@ import { toast } from "sonner";
 import { collection, addDoc, Timestamp, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firestore";
 
-type NotificationTarget = 'all' | 'students' | 'companies';
+type NotificationTarget = 'all' | 'students' | 'companies' | 'universities';
+type AnnouncementType = 'announcement' | 'policy_update' | 'system_alert' | 'feature_update';
 
 export default function NotificationsPage() {
   const [target, setTarget] = useState<NotificationTarget>('all');
+  const [notifType, setNotifType] = useState<AnnouncementType>('announcement');
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -31,7 +33,17 @@ export default function NotificationsPage() {
 
   // Send notification mutation
   const sendNotificationMutation = useMutation({
-    mutationFn: async ({ target, title, message }: { target: NotificationTarget; title: string; message: string }) => {
+    mutationFn: async ({
+      target,
+      title,
+      message,
+      notifType,
+    }: {
+      target: NotificationTarget;
+      title: string;
+      message: string;
+      notifType: AnnouncementType;
+    }) => {
       const notificationsRef = collection(db, "notifications");
       
       // Get target users based on selection
@@ -49,18 +61,21 @@ export default function NotificationsPage() {
         const usersSnapshot = await getDocs(q);
         targetUsers = usersSnapshot.docs.map(doc => doc.id);
       } else if (target === 'companies') {
-        // Get all companies
         const usersRef = collection(db, "users");
         const q = query(usersRef, where("role", "==", "company"));
         const usersSnapshot = await getDocs(q);
         targetUsers = usersSnapshot.docs.map(doc => doc.id);
+      } else if (target === 'universities') {
+        const usersRef = collection(db, "users");
+        const q = query(usersRef, where("role", "==", "university"));
+        const usersSnapshot = await getDocs(q);
+        targetUsers = usersSnapshot.docs.map(doc => doc.id);
       }
 
-      // Create notification for each target user
       const notificationPromises = targetUsers.map(userId =>
         addDoc(notificationsRef, {
           userId,
-          type: 'announcement',
+          type: notifType,
           title,
           message,
           read: false,
@@ -91,7 +106,7 @@ export default function NotificationsPage() {
     }
 
     setIsSending(true);
-    sendNotificationMutation.mutate({ target, title, message });
+    sendNotificationMutation.mutate({ target, title, message, notifType });
   };
 
   return (
@@ -112,7 +127,7 @@ export default function NotificationsPage() {
             <form onSubmit={handleSend} className="space-y-6">
               <div>
                 <Label className="text-muted-foreground">Target Audience</Label>
-                <div className={cn('grid', 'grid-cols-3', 'gap-3', 'mt-2')}>
+                <div className={cn('grid', 'grid-cols-2', 'sm:grid-cols-4', 'gap-2', 'mt-2')}>
                   <Button
                     type="button"
                     variant={target === 'all' ? 'default' : 'outline'}
@@ -140,6 +155,31 @@ export default function NotificationsPage() {
                     <Building2 className={cn('mr-2', 'h-4', 'w-4')} />
                     Companies
                   </Button>
+                  <Button
+                    type="button"
+                    variant={target === 'universities' ? 'default' : 'outline'}
+                    onClick={() => setTarget('universities')}
+                    className={target === 'universities' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+                  >
+                    Universities
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-muted-foreground">Alert type</Label>
+                <div className={cn('flex', 'flex-wrap', 'gap-2', 'mt-2')}>
+                  {(['announcement', 'policy_update', 'system_alert', 'feature_update'] as const).map((t) => (
+                    <Button
+                      key={t}
+                      type="button"
+                      size="sm"
+                      variant={notifType === t ? 'default' : 'outline'}
+                      onClick={() => setNotifType(t)}
+                    >
+                      {t.replace('_', ' ')}
+                    </Button>
+                  ))}
                 </div>
               </div>
 

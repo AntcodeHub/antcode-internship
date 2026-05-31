@@ -11,7 +11,8 @@ import {
   CheckCircle2, 
   XCircle,
   TrendingUp,
-  MessageSquare
+  MessageSquare,
+  Shield
 } from "lucide-react";
 import { motion } from "framer-motion";
 

@@ -19,11 +19,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useAppStore } from "@/store/use-app-store";
-import { getApplicationsForStudent, getInternshipById } from "@/lib/firestore";
+import { deleteApplication, getApplicationsForStudent, getInternshipById } from "@/lib/firestore";
 import { Application, Internship } from "@/types";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 
 const statusColors: Record<string, string> = {
   'Applied': 'bg-blue-500/10 text-blue-500 border-blue-500/20',
@@ -37,7 +38,23 @@ const statuses = ['All', 'Applied', 'Interview', 'Accepted', 'Rejected'];
 
 export default function ApplicationsPage() {
   const { user } = useAppStore();
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState('All');
+
+  const withdrawMutation = useMutation({
+    mutationFn: (applicationId: string) => deleteApplication(applicationId),
+    onSuccess: () => {
+      toast.success("Application withdrawn");
+      queryClient.invalidateQueries({ queryKey: ["applications", user?.id] });
+    },
+    onError: () => toast.error("Could not withdraw application"),
+  });
+
+  const handleWithdraw = (applicationId: string) => {
+    if (confirm("Withdraw this application? You can reapply later after improving your profile.")) {
+      withdrawMutation.mutate(applicationId);
+    }
+  };
 
   const { data: applications, isLoading: appsLoading } = useQuery({
     queryKey: ["applications", user?.id],
@@ -174,9 +191,21 @@ export default function ApplicationsPage() {
                         <div className="h-full bg-success w-[92%]" />
                       </div>
                     </div>
-                    <Button className="w-full bg-white text-black hover:bg-white/90 font-bold rounded-xl h-12 shadow-xl shadow-white/5 group/btn">
-                      View Application <ChevronRight size={18} className="ml-2 group-hover/btn:translate-x-1 transition-transform" />
-                    </Button>
+                    <div className="flex flex-col gap-2">
+                      <Button className="w-full bg-white text-black hover:bg-white/90 font-bold rounded-xl h-12">
+                        View details <ChevronRight size={18} className="ml-2" />
+                      </Button>
+                      {(app.status === "Applied" || app.status === "Under Review") && (
+                        <Button
+                          variant="outline"
+                          className="w-full border-white/10 text-muted-foreground"
+                          onClick={() => handleWithdraw(app.id)}
+                          disabled={withdrawMutation.isPending}
+                        >
+                          Withdraw
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </Card>

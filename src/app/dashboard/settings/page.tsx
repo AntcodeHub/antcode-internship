@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/store/use-app-store";
 import { getStudentProfile, updateStudentProfile } from "@/lib/firestore";
-import { StudentProfile } from "@/types";
+import { CareerGoal, StudentProfile } from "@/types";
+import { computeProfileCompletion, CAREER_LABELS } from "@/lib/skill-passport";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +56,15 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const [skills, setSkills] = useState<string[]>([]);
   const [newSkill, setNewSkill] = useState("");
+  const [careerGoal, setCareerGoal] = useState<CareerGoal>("fullstack");
+  const [resumeUrl, setResumeUrl] = useState("");
+  const [projects, setProjects] = useState<StudentProfile["projects"]>([]);
+  const [preferences, setPreferences] = useState({
+    profilePublic: true,
+    emailApplications: true,
+    emailRecommendations: true,
+    emailChallenges: true,
+  });
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ["student-profile", user?.id],
@@ -100,6 +110,15 @@ export default function SettingsPage() {
         profilePicture: profile.profilePicture || "",
       });
       setSkills(profile.skills || []);
+      setCareerGoal(profile.careerGoal || "fullstack");
+      setResumeUrl(profile.resumeUrl || "");
+      setProjects(profile.projects || []);
+      setPreferences({
+        profilePublic: profile.preferences?.profilePublic ?? true,
+        emailApplications: profile.preferences?.emailApplications ?? true,
+        emailRecommendations: profile.preferences?.emailRecommendations ?? true,
+        emailChallenges: profile.preferences?.emailChallenges ?? true,
+      });
     }
   }, [profile, reset]);
 
@@ -116,10 +135,22 @@ export default function SettingsPage() {
   });
 
   const onSubmit = (values: ProfileFormValues) => {
-    mutation.mutate({
+    const partial: Partial<StudentProfile> = {
       ...values,
       skills,
-    });
+      careerGoal,
+      resumeUrl: resumeUrl || undefined,
+      projects,
+      preferences,
+      completionPercentage: computeProfileCompletion({
+        ...values,
+        skills,
+        careerGoal,
+        resumeUrl,
+        projects,
+      }),
+    };
+    mutation.mutate(partial);
   };
 
   const addSkill = () => {
@@ -318,6 +349,126 @@ export default function SettingsPage() {
               />
               {errors.level && <p className="text-xs text-danger font-medium">{errors.level.message}</p>}
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Career goal */}
+        <Card className="glass-card border-white/5 overflow-hidden">
+          <CardHeader className="border-b border-white/5 bg-white/2">
+            <CardTitle className="text-xl font-heading">Career goal</CardTitle>
+            <CardDescription>Used for AI matching and readiness scores.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-6 flex flex-wrap gap-2">
+            {(Object.keys(CAREER_LABELS) as CareerGoal[]).map((goal) => (
+              <Button
+                key={goal}
+                type="button"
+                variant={careerGoal === goal ? "default" : "outline"}
+                onClick={() => setCareerGoal(goal)}
+                className={careerGoal === goal ? "bg-primary" : "border-white/10"}
+              >
+                {CAREER_LABELS[goal]}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Resume */}
+        <Card className="glass-card border-white/5 overflow-hidden">
+          <CardHeader className="border-b border-white/5 bg-white/2">
+            <CardTitle className="text-xl font-heading">Resume</CardTitle>
+            <CardDescription>PDF URL (parsing coming soon)</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-6">
+            <Input
+              value={resumeUrl}
+              onChange={(e) => setResumeUrl(e.target.value)}
+              placeholder="https://drive.google.com/.../resume.pdf"
+              className="bg-white/5 border-white/10 h-12 rounded-xl"
+            />
+          </CardContent>
+        </Card>
+
+        {/* Projects */}
+        <Card className="glass-card border-white/5 overflow-hidden">
+          <CardHeader className="border-b border-white/5 bg-white/2">
+            <CardTitle className="text-xl font-heading">Projects</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-6 space-y-4">
+            {projects.map((p, idx) => (
+              <div key={idx} className="p-4 bg-white/5 rounded-xl space-y-2">
+                <Input
+                  value={p.title}
+                  onChange={(e) => {
+                    const next = [...projects];
+                    next[idx] = { ...p, title: e.target.value };
+                    setProjects(next);
+                  }}
+                  placeholder="Project title"
+                  className="bg-white/5 border-white/10"
+                />
+                <Textarea
+                  value={p.description}
+                  onChange={(e) => {
+                    const next = [...projects];
+                    next[idx] = { ...p, description: e.target.value };
+                    setProjects(next);
+                  }}
+                  placeholder="Description"
+                  className="bg-white/5 border-white/10"
+                />
+                <Input
+                  value={p.link || ""}
+                  onChange={(e) => {
+                    const next = [...projects];
+                    next[idx] = { ...p, link: e.target.value };
+                    setProjects(next);
+                  }}
+                  placeholder="Project URL"
+                  className="bg-white/5 border-white/10"
+                />
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              className="border-white/10"
+              onClick={() =>
+                setProjects([
+                  ...projects,
+                  { title: "", description: "", tech: [], link: "" },
+                ])
+              }
+            >
+              <Plus className="h-4 w-4 mr-2" /> Add project
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Notification & privacy */}
+        <Card className="glass-card border-white/5 overflow-hidden">
+          <CardHeader className="border-b border-white/5 bg-white/2">
+            <CardTitle className="text-xl font-heading">Preferences</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-6 space-y-4">
+            {[
+              { key: "profilePublic" as const, label: "Public portfolio" },
+              { key: "emailApplications" as const, label: "Application updates" },
+              { key: "emailRecommendations" as const, label: "AI recommendations" },
+              { key: "emailChallenges" as const, label: "Challenge invites" },
+            ].map(({ key, label }) => (
+              <div key={key} className="flex justify-between items-center p-3 bg-white/5 rounded-lg">
+                <span className="text-white text-sm">{label}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={preferences[key] ? "default" : "outline"}
+                  onClick={() => setPreferences({ ...preferences, [key]: !preferences[key] })}
+                >
+                  {preferences[key] ? "On" : "Off"}
+                </Button>
+              </div>
+            ))}
           </CardContent>
         </Card>
 

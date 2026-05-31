@@ -18,6 +18,13 @@ import {
   School,
   ExternalLink,
   Users,
+  Award,
+  Target,
+  BookOpen,
+  LineChart,
+  Bell,
+  MessageSquare,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logOut } from "@/lib/auth";
@@ -28,13 +35,21 @@ import { toast } from "sonner";
 
 const studentMenu = [
   { icon: LayoutDashboard, label: "Overview", href: "/dashboard" },
-  { icon: Sparkles, label: "AI Coach", href: "/dashboard/ai-coach" },
+  { icon: Award, label: "Skill Passport", href: "/dashboard/skill-passport" },
+  { icon: Sparkles, label: "AI Matches", href: "/dashboard/matches" },
+  { icon: Search, label: "Discover", href: "/internships" },
+  { icon: FileText, label: "Applications", href: "/dashboard/applications" },
+  { icon: LineChart, label: "Progress", href: "/dashboard/progress" },
+  { icon: BookOpen, label: "Learn", href: "/dashboard/learn" },
   { icon: Brain, label: "Assessments", href: "/dashboard/assessments" },
   { icon: Trophy, label: "Challenges", href: "/dashboard/challenges" },
+  { icon: Target, label: "Portfolio", href: "/dashboard/portfolio" },
+  { icon: BarChart3, label: "Analytics", href: "/dashboard/analytics" },
+  { icon: Sparkles, label: "AI Coach", href: "/dashboard/ai-coach" },
   { icon: Users, label: "Find Team", href: "/dashboard/matchmaking" },
-  { icon: Briefcase, label: "Opportunities", href: "/internships" },
-  { icon: FileText, label: "Applications", href: "/dashboard/applications" },
-  { icon: User, label: "Profile & Settings", href: "/dashboard/settings" },
+  { icon: Bell, label: "Notifications", href: "/dashboard/notifications" },
+  { icon: MessageSquare, label: "Messages", href: "/dashboard/messages" },
+  { icon: User, label: "Settings", href: "/dashboard/settings" },
 ];
 
 const companyMenu = [

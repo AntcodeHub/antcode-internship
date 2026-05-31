@@ -1,5 +1,29 @@
 export type UserRole = 'student' | 'company' | 'admin' | 'mentor' | 'university';
 export type ReputationTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond';
+export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced';
+export type CareerGoal =
+  | 'frontend'
+  | 'backend'
+  | 'fullstack'
+  | 'ai'
+  | 'cybersecurity'
+  | 'mobile'
+  | 'design';
+
+export interface SkillEntry {
+  name: string;
+  level: SkillLevel;
+  verified: boolean;
+  evidence: ('project' | 'assessment' | 'certification' | 'github')[];
+}
+
+export interface StudentPreferences {
+  profilePublic?: boolean;
+  showEmailOnPortfolio?: boolean;
+  emailApplications?: boolean;
+  emailRecommendations?: boolean;
+  emailChallenges?: boolean;
+}
 
 export interface InternshipReadinessScore {
   total: number; // 0-100
@@ -44,6 +68,11 @@ export interface StudentProfile {
   readinessScore: InternshipReadinessScore;
   tier: ReputationTier;
   verifiedCertifications: string[];
+  careerGoal?: CareerGoal;
+  aiSkillSummary?: string;
+  resumeUrl?: string;
+  skillEntries?: SkillEntry[];
+  preferences?: StudentPreferences;
   isActive?: boolean;
   isVerified?: boolean;
   mentorId?: string | null;
@@ -134,6 +163,14 @@ export interface Internship {
   flaggedAsFraud?: boolean;
   adminNotes?: string;
   viewCount?: number;
+}
+
+export interface InternshipMatch {
+  internship: Internship;
+  matchPercent: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  suggestions: string[];
 }
 
 export interface Application {

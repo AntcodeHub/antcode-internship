@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Trophy,
@@ -18,8 +19,12 @@ import {
   FileSearch,
   MessageSquareCode,
   Github,
-  Loader2
+  Loader2,
+  Briefcase,
+  BookOpen,
+  LineChart,
 } from "lucide-react";
+import { computeProfileCompletion } from "@/lib/skill-passport";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -67,6 +72,16 @@ export default function StudentDashboardV2() {
   };
 
   const tier = getReputationTier(irs.total);
+  const profileCompletion = profile ? computeProfileCompletion(profile) : 0;
+
+  const quickLinks = [
+    { label: "Skill Passport", href: "/dashboard/skill-passport", icon: Award, desc: `${profileCompletion}% complete` },
+    { label: "AI Matches", href: "/dashboard/matches", icon: Sparkles, desc: "Internship fit" },
+    { label: "Discover", href: "/internships", icon: Briefcase, desc: "Browse roles" },
+    { label: "Applications", href: "/dashboard/applications", icon: FileSearch, desc: "Track status" },
+    { label: "Learn", href: "/dashboard/learn", icon: BookOpen, desc: "Close skill gaps" },
+    { label: "Progress", href: "/dashboard/progress", icon: LineChart, desc: "Your stats" },
+  ];
 
   const readinessMetrics = [
     { label: "Technical Skills", value: irs.technicalSkills, color: "bg-success" },
@@ -105,10 +120,26 @@ export default function StudentDashboardV2() {
           <Button variant="outline" className="border-white/5 bg-white/5 h-12 rounded-xl px-6">
             <Github className="mr-2 w-4 h-4" /> Sync GitHub
           </Button>
-          <Button className="bg-primary text-white h-12 rounded-xl px-8 font-bold shadow-xl shadow-primary/20">
-            Generate Portfolio
-          </Button>
+          <Link href="/dashboard/portfolio">
+            <Button className="bg-primary text-white h-12 rounded-xl px-8 font-bold shadow-xl shadow-primary/20">
+              Generate Portfolio
+            </Button>
+          </Link>
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        {quickLinks.map((item) => (
+          <Link key={item.href} href={item.href}>
+            <Card className="glass-card border-white/5 hover:border-primary/30 transition-all h-full cursor-pointer">
+              <CardContent className="p-4 space-y-2">
+                <item.icon className="text-primary" size={22} />
+                <p className="font-bold text-sm">{item.label}</p>
+                <p className="text-[10px] text-muted-foreground">{item.desc}</p>
+              </CardContent>
+            </Card>
+          </Link>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-8">
@@ -179,7 +210,9 @@ export default function StudentDashboardV2() {
                   <p className="text-xs text-muted-foreground">You are currently outperforming 99.2% of students in your region.</p>
                 </div>
               </div>
-              <Button variant="ghost" className="text-primary font-bold">View Leaderboard <ChevronRight size={16} /></Button>
+              <Link href="/dashboard/challenges">
+                <Button variant="ghost" className="text-primary font-bold">View Leaderboard <ChevronRight size={16} /></Button>
+              </Link>
             </div>
           </CardContent>
         </Card>
@@ -224,9 +257,11 @@ export default function StudentDashboardV2() {
                 </div>
               </div>
 
-              <Button className="w-full bg-white text-black hover:bg-white/90 font-bold rounded-xl h-10">
-                Talk to Coach
-              </Button>
+              <Link href="/dashboard/ai-coach">
+                <Button className="w-full bg-white text-black hover:bg-white/90 font-bold rounded-xl h-10">
+                  Talk to Coach
+                </Button>
+              </Link>
             </CardContent>
           </Card>
 

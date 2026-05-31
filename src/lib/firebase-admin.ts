@@ -1,12 +1,13 @@
 import { getApps, initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 
 // Initialize Firebase Admin SDK
 // For development, you can use a service account key
 // For production, use Application Default Credentials (ADC)
 
-const adminApp = getApps().length > 0 
-  ? getApps()[0] 
+const adminApp = getApps().length > 0
+  ? getApps()[0]
   : initializeApp({
       credential: cert({
         projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
@@ -16,5 +17,6 @@ const adminApp = getApps().length > 0
     });
 
 const adminDb = getFirestore(adminApp);
+const adminAuth = getAuth(adminApp);
 
-export { adminDb };
+export { adminDb, adminAuth };

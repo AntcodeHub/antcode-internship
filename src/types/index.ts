@@ -22,7 +22,7 @@ export interface StudentProfile {
   fullName: string;
   username?: string;
   email?: string;
-  
+
   university: string;
   region?: string;
   department: string;
@@ -45,6 +45,7 @@ export interface StudentProfile {
   tier: ReputationTier;
   verifiedCertifications: string[];
   isActive?: boolean;
+  isVerified?: boolean;
   createdAt?: any;
 }
 

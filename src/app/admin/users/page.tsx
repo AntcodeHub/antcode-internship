@@ -1,40 +1,43 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { 
-  Users, 
-  Search, 
-  Shield, 
-  Ban, 
+import { useState, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
+import {
+  Users,
+  Search,
+  Shield,
+  Ban,
   Trash2,
   ChevronLeft,
   ChevronRight,
   UserCheck,
-  UserX
+  UserX,
+  KeyRound,
+  Plus
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from "@/components/ui/table";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { collection, getDocs, doc, updateDoc, deleteDoc } from "firebase/firestore";
+import { collection, doc, updateDoc, deleteDoc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firestore";
+import { adminAuth } from "@/lib/firebase-admin";
 
 interface User {
   uid: string;
@@ -50,22 +53,34 @@ export default function UsersManagement() {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  const queryClient = useQueryClient();
+  // Create user form state
+  const [createEmail, setCreateEmail] = useState("");
+  const [createPassword, setCreatePassword] = useState("");
+  const [createRole, setCreateRole] = useState<string>('student');
+  const [createDisplayName, setCreateDisplayName] = useState("");
+  const [users, setUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch all users
-  const { data: users = [], isLoading } = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: async () => {
-      const usersRef = collection(db, "users");
-      const querySnapshot = await getDocs(usersRef);
-      return querySnapshot.docs.map(
-        (d) => ({ uid: d.id, ...d.data() } as User)
+  // Real-time fetch all users
+  useEffect(() => {
+    const usersRef = collection(db, "users");
+    const unsubscribe = onSnapshot(usersRef, (snapshot) => {
+      const usersData = snapshot.docs.map(
+        (d: any) => ({ uid: d.id, ...d.data() } as User)
       );
-    },
-  });
+      setUsers(usersData);
+      setIsLoading(false);
+    }, (error) => {
+      console.error("Error fetching users:", error);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   // Filter users based on search and role
   const filteredUsers = users.filter(user => {
@@ -131,6 +146,50 @@ export default function UsersManagement() {
     },
   });
 
+  // Reset password mutation
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const link = await adminAuth.generatePasswordResetLink(email);
+      return link;
+    },
+    onSuccess: (link) => {
+      toast.success("Password reset link generated");
+      console.log("Password reset link:", link);
+      // In production, you would send this link via email
+      // For now, log it to console
+    },
+    onError: () => {
+      toast.error("Failed to generate password reset link");
+    },
+  });
+
+  // Create user mutation
+  const createUserMutation = useMutation({
+    mutationFn: async (userData: { email: string; password: string; role: string; displayName: string }) => {
+      const response = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to create user');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast.success("User created successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      setIsCreateDialogOpen(false);
+      setCreateEmail("");
+      setCreatePassword("");
+      setCreateDisplayName("");
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to create user");
+    },
+  });
+
   const handleDelete = (userId: string) => {
     if (confirm("Are you sure you want to delete this user? This action cannot be undone.")) {
       deleteMutation.mutate(userId);
@@ -143,6 +202,25 @@ export default function UsersManagement() {
 
   const handleChangeRole = (userId: string, newRole: string) => {
     changeRoleMutation.mutate({ userId, newRole });
+  };
+
+  const handleResetPassword = (email: string) => {
+    if (confirm(`Send password reset link to ${email}?`)) {
+      resetPasswordMutation.mutate(email);
+    }
+  };
+
+  const handleCreateUser = () => {
+    if (!createEmail || !createPassword || !createRole) {
+      toast.error("Email, password, and role are required");
+      return;
+    }
+    createUserMutation.mutate({
+      email: createEmail,
+      password: createPassword,
+      role: createRole,
+      displayName: createDisplayName,
+    });
   };
 
   const getRoleColor = (role: string) => {
@@ -165,27 +243,34 @@ export default function UsersManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className={cn('flex', 'flex-col', 'sm:flex-row', 'justify-between', 'items-start', 'sm:items-center', 'gap-4')}>
         <div>
-          <h1 className="text-2xl font-bold text-white">User Management</h1>
+          <h1 className={cn('text-2xl', 'font-bold', 'text-white')}>User Management</h1>
           <p className="text-muted-foreground">View and manage all user accounts</p>
         </div>
+        <Button
+          onClick={() => setIsCreateDialogOpen(true)}
+          className={cn('bg-primary', 'hover:bg-primary/90', 'text-white')}
+        >
+          <Plus className={cn('mr-2', 'h-4', 'w-4')} />
+          Create User
+        </Button>
       </div>
 
       {/* Search and Filter */}
-      <Card className="glass-card border-white/5">
+      <Card className={cn('glass-card', 'border-white/5')}>
         <CardContent className="p-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+          <div className={cn('flex', 'flex-col', 'sm:flex-row', 'gap-4')}>
+            <div className={cn('relative', 'flex-1')}>
+              <Search className={cn('absolute', 'left-3', 'top-1/2', '-translate-y-1/2', 'text-muted-foreground', 'h-4', 'w-4')} />
               <Input
                 placeholder="Search by email or name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10 text-white placeholder:text-muted-foreground"
+                className={cn('pl-10', 'bg-white/5', 'border-white/10', 'text-white', 'placeholder:text-muted-foreground')}
               />
             </div>
-            <div className="flex gap-2">
+            <div className={cn('flex', 'gap-2')}>
               <Button
                 variant={roleFilter === 'all' ? 'default' : 'outline'}
                 onClick={() => setRoleFilter('all')}
@@ -220,14 +305,14 @@ export default function UsersManagement() {
       </Card>
 
       {/* Users Table */}
-      <Card className="glass-card border-white/5">
+      <Card className={cn('glass-card', 'border-white/5')}>
         <CardContent className="p-6">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            <div className={cn('flex', 'items-center', 'justify-center', 'py-12')}>
+              <div className={cn('animate-spin', 'rounded-full', 'h-8', 'w-8', 'border-b-2', 'border-primary')}></div>
             </div>
           ) : paginatedUsers.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
+            <div className={cn('text-center', 'py-12', 'text-muted-foreground')}>
               No users found
             </div>
           ) : (
@@ -247,7 +332,7 @@ export default function UsersManagement() {
                   <TableBody>
                     {paginatedUsers.map((user) => (
                       <TableRow key={user.uid} className="border-white/5">
-                        <TableCell className="text-white font-medium">
+                        <TableCell className={cn('text-white', 'font-medium')}>
                           {user.email}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
@@ -279,7 +364,7 @@ export default function UsersManagement() {
                           {user.createdAt?.toDate().toLocaleDateString() || "N/A"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
+                          <div className={cn('flex', 'items-center', 'gap-2')}>
                             <Button
                               variant="ghost"
                               size="sm"
@@ -287,29 +372,37 @@ export default function UsersManagement() {
                                 setSelectedUser(user);
                                 setIsRoleDialogOpen(true);
                               }}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
-                              <Shield className="h-4 w-4" />
+                              <Shield className={cn('h-4', 'w-4')} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleResetPassword(user.email)}
+                              className={cn('text-white', 'hover:bg-white/5')}
+                            >
+                              <KeyRound className={cn('h-4', 'w-4')} />
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleToggleStatus(user.uid, user.isActive || true)}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
                               {user.isActive ? (
-                                <UserX className="h-4 w-4" />
+                                <UserX className={cn('h-4', 'w-4')} />
                               ) : (
-                                <UserCheck className="h-4 w-4" />
+                                <UserCheck className={cn('h-4', 'w-4')} />
                               )}
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleDelete(user.uid)}
-                              className="text-destructive hover:bg-destructive/10"
+                              className={cn('text-destructive', 'hover:bg-destructive/10')}
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className={cn('h-4', 'w-4')} />
                             </Button>
                           </div>
                         </TableCell>
@@ -320,23 +413,23 @@ export default function UsersManagement() {
               </div>
 
               {/* Pagination */}
-              <div className="flex items-center justify-between mt-6">
-                <p className="text-sm text-muted-foreground">
+              <div className={cn('flex', 'items-center', 'justify-between', 'mt-6')}>
+                <p className={cn('text-sm', 'text-muted-foreground')}>
                   Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
                   {Math.min(currentPage * itemsPerPage, filteredUsers.length)} of{" "}
                   {filteredUsers.length} users
                 </p>
-                <div className="flex items-center gap-2">
+                <div className={cn('flex', 'items-center', 'gap-2')}>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
-                    className="border-white/10 hover:bg-white/5"
+                    className={cn('border-white/10', 'hover:bg-white/5')}
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className={cn('h-4', 'w-4')} />
                   </Button>
-                  <span className="text-sm text-white">
+                  <span className={cn('text-sm', 'text-white')}>
                     Page {currentPage} of {totalPages}
                   </span>
                   <Button
@@ -344,9 +437,9 @@ export default function UsersManagement() {
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     disabled={currentPage === totalPages}
-                    className="border-white/10 hover:bg-white/5"
+                    className={cn('border-white/10', 'hover:bg-white/5')}
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className={cn('h-4', 'w-4')} />
                   </Button>
                 </div>
               </div>
@@ -357,7 +450,7 @@ export default function UsersManagement() {
 
       {/* Change Role Dialog */}
       <Dialog open={isRoleDialogOpen} onOpenChange={setIsRoleDialogOpen}>
-        <DialogContent className="bg-[#13131A] border-white/10 text-white">
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
           <DialogHeader>
             <DialogTitle>Change User Role</DialogTitle>
           </DialogHeader>
@@ -373,7 +466,7 @@ export default function UsersManagement() {
               </div>
               <div>
                 <Label className="text-muted-foreground">New Role</Label>
-                <div className="grid grid-cols-2 gap-2 mt-2">
+                <div className={cn('grid', 'grid-cols-2', 'gap-2', 'mt-2')}>
                   {['student', 'company', 'admin', 'university', 'mentor'].map((role) => (
                     <Button
                       key={role}
@@ -388,6 +481,69 @@ export default function UsersManagement() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Create User Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-md')}>
+          <DialogHeader>
+            <DialogTitle>Create New User</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="text-muted-foreground">Email</Label>
+              <Input
+                type="email"
+                value={createEmail}
+                onChange={(e) => setCreateEmail(e.target.value)}
+                className={cn('bg-white/5', 'border-white/10', 'text-white')}
+                placeholder="user@example.com"
+              />
+            </div>
+            <div>
+              <Label className="text-muted-foreground">Password</Label>
+              <Input
+                type="password"
+                value={createPassword}
+                onChange={(e) => setCreatePassword(e.target.value)}
+                className={cn('bg-white/5', 'border-white/10', 'text-white')}
+                placeholder="••••••••"
+              />
+            </div>
+            <div>
+              <Label className="text-muted-foreground">Display Name</Label>
+              <Input
+                type="text"
+                value={createDisplayName}
+                onChange={(e) => setCreateDisplayName(e.target.value)}
+                className={cn('bg-white/5', 'border-white/10', 'text-white')}
+                placeholder="John Doe"
+              />
+            </div>
+            <div>
+              <Label className="text-muted-foreground">Role</Label>
+              <div className={cn('grid', 'grid-cols-2', 'gap-2', 'mt-2')}>
+                {['student', 'company', 'admin', 'university', 'mentor'].map((role) => (
+                  <Button
+                    key={role}
+                    variant={createRole === role ? 'default' : 'outline'}
+                    onClick={() => setCreateRole(role)}
+                    className={createRole === role ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+                  >
+                    {role.charAt(0).toUpperCase() + role.slice(1)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <Button
+              onClick={handleCreateUser}
+              disabled={createUserMutation.isPending}
+              className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
+            >
+              {createUserMutation.isPending ? 'Creating...' : 'Create User'}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

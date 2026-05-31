@@ -2,42 +2,45 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { 
-  Building2, 
-  Search, 
-  Plus, 
-  Eye, 
-  Edit, 
-  Ban, 
+import {
+  Building2,
+  Search,
+  Plus,
+  Eye,
+  Edit,
+  Ban,
   Trash2,
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
-  ShieldX
+  ShieldX,
+  Briefcase
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from "@/components/ui/table";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogTrigger 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getAllCompanies, updateCompanyProfile, deleteCompanyProfile } from "@/lib/firestore";
-import { Company } from "@/types";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { db } from "@/lib/firestore";
+import { Company, Internship } from "@/types";
 
 export default function CompaniesManagement() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,6 +48,7 @@ export default function CompaniesManagement() {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isInternshipsDialogOpen, setIsInternshipsDialogOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -54,6 +58,19 @@ export default function CompaniesManagement() {
   const { data: companies = [], isLoading } = useQuery({
     queryKey: ["admin-companies"],
     queryFn: getAllCompanies,
+  });
+
+  // Fetch internships for selected company
+  const { data: companyInternships = [], isLoading: isLoadingInternships } = useQuery({
+    queryKey: ["admin-company-internships", selectedCompany?.userId],
+    queryFn: async () => {
+      if (!selectedCompany?.userId) return [];
+      const internshipsRef = collection(db, "internships");
+      const q = query(internshipsRef, where("companyId", "==", selectedCompany.userId));
+      const querySnapshot = await getDocs(q);
+      return querySnapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Internship));
+    },
+    enabled: !!selectedCompany?.userId && isInternshipsDialogOpen,
   });
 
   // Filter companies based on search
@@ -132,47 +149,52 @@ export default function CompaniesManagement() {
     setIsEditDialogOpen(true);
   };
 
+  const handleViewInternships = (company: Company) => {
+    setSelectedCompany(company);
+    setIsInternshipsDialogOpen(true);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className={cn('flex', 'flex-col', 'sm:flex-row', 'justify-between', 'items-start', 'sm:items-center', 'gap-4')}>
         <div>
-          <h1 className="text-2xl font-bold text-white">Companies Management</h1>
+          <h1 className={cn('text-2xl', 'font-bold', 'text-white')}>Companies Management</h1>
           <p className="text-muted-foreground">View and manage all company accounts</p>
         </div>
         <Button
           onClick={() => setIsCreateDialogOpen(true)}
-          className="bg-primary hover:bg-primary/90 text-white"
+          className={cn('bg-primary', 'hover:bg-primary/90', 'text-white')}
         >
-          <Plus className="mr-2 h-4 w-4" />
+          <Plus className={cn('mr-2', 'h-4', 'w-4')} />
           Create Company
         </Button>
       </div>
 
       {/* Search */}
-      <Card className="glass-card border-white/5">
+      <Card className={cn('glass-card', 'border-white/5')}>
         <CardContent className="p-6">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+            <Search className={cn('absolute', 'left-3', 'top-1/2', '-translate-y-1/2', 'text-muted-foreground', 'h-4', 'w-4')} />
             <Input
               placeholder="Search by company name, email, or industry..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-white/5 border-white/10 text-white placeholder:text-muted-foreground"
+              className={cn('pl-10', 'bg-white/5', 'border-white/10', 'text-white', 'placeholder:text-muted-foreground')}
             />
           </div>
         </CardContent>
       </Card>
 
       {/* Companies Table */}
-      <Card className="glass-card border-white/5">
+      <Card className={cn('glass-card', 'border-white/5')}>
         <CardContent className="p-6">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            <div className={cn('flex', 'items-center', 'justify-center', 'py-12')}>
+              <div className={cn('animate-spin', 'rounded-full', 'h-8', 'w-8', 'border-b-2', 'border-primary')}></div>
             </div>
           ) : paginatedCompanies.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
+            <div className={cn('text-center', 'py-12', 'text-muted-foreground')}>
               No companies found
             </div>
           ) : (
@@ -193,7 +215,7 @@ export default function CompaniesManagement() {
                   <TableBody>
                     {paginatedCompanies.map((company) => (
                       <TableRow key={company.userId} className="border-white/5">
-                        <TableCell className="text-white font-medium">
+                        <TableCell className={cn('text-white', 'font-medium')}>
                           {company.companyName}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
@@ -230,50 +252,58 @@ export default function CompaniesManagement() {
                           {company.createdAt?.toDate().toLocaleDateString() || "N/A"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
+                          <div className={cn('flex', 'items-center', 'gap-2')}>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleView(company)}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
-                              <Eye className="h-4 w-4" />
+                              <Eye className={cn('h-4', 'w-4')} />
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleEdit(company)}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
-                              <Edit className="h-4 w-4" />
+                              <Edit className={cn('h-4', 'w-4')} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleViewInternships(company)}
+                              className={cn('text-white', 'hover:bg-white/5')}
+                            >
+                              <Briefcase className={cn('h-4', 'w-4')} />
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleVerify(company.userId, company.isVerified)}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
                               {company.isVerified ? (
-                                <ShieldX className="h-4 w-4" />
+                                <ShieldX className={cn('h-4', 'w-4')} />
                               ) : (
-                                <ShieldCheck className="h-4 w-4" />
+                                <ShieldCheck className={cn('h-4', 'w-4')} />
                               )}
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleSuspend(company.userId, company.isActive)}
-                              className="text-white hover:bg-white/5"
+                              className={cn('text-white', 'hover:bg-white/5')}
                             >
-                              <Ban className="h-4 w-4" />
+                              <Ban className={cn('h-4', 'w-4')} />
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleDelete(company.userId)}
-                              className="text-destructive hover:bg-destructive/10"
+                              className={cn('text-destructive', 'hover:bg-destructive/10')}
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className={cn('h-4', 'w-4')} />
                             </Button>
                           </div>
                         </TableCell>
@@ -284,23 +314,23 @@ export default function CompaniesManagement() {
               </div>
 
               {/* Pagination */}
-              <div className="flex items-center justify-between mt-6">
-                <p className="text-sm text-muted-foreground">
+              <div className={cn('flex', 'items-center', 'justify-between', 'mt-6')}>
+                <p className={cn('text-sm', 'text-muted-foreground')}>
                   Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
                   {Math.min(currentPage * itemsPerPage, filteredCompanies.length)} of{" "}
                   {filteredCompanies.length} companies
                 </p>
-                <div className="flex items-center gap-2">
+                <div className={cn('flex', 'items-center', 'gap-2')}>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
-                    className="border-white/10 hover:bg-white/5"
+                    className={cn('border-white/10', 'hover:bg-white/5')}
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className={cn('h-4', 'w-4')} />
                   </Button>
-                  <span className="text-sm text-white">
+                  <span className={cn('text-sm', 'text-white')}>
                     Page {currentPage} of {totalPages}
                   </span>
                   <Button
@@ -308,9 +338,9 @@ export default function CompaniesManagement() {
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     disabled={currentPage === totalPages}
-                    className="border-white/10 hover:bg-white/5"
+                    className={cn('border-white/10', 'hover:bg-white/5')}
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className={cn('h-4', 'w-4')} />
                   </Button>
                 </div>
               </div>
@@ -321,13 +351,13 @@ export default function CompaniesManagement() {
 
       {/* View Company Dialog */}
       <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
-        <DialogContent className="bg-[#13131A] border-white/10 text-white max-w-2xl">
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-2xl')}>
           <DialogHeader>
             <DialogTitle>Company Profile</DialogTitle>
           </DialogHeader>
           {selectedCompany && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className={cn('grid', 'grid-cols-2', 'gap-4')}>
                 <div>
                   <Label className="text-muted-foreground">Company Name</Label>
                   <p className="text-white">{selectedCompany.companyName}</p>
@@ -378,21 +408,102 @@ export default function CompaniesManagement() {
 
       {/* Create Company Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className="bg-[#13131A] border-white/10 text-white">
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
           <DialogHeader>
             <DialogTitle>Create New Company</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
+            <p className={cn('text-sm', 'text-muted-foreground')}>
               Company accounts are created directly in the database by admins. This feature is for manual creation only.
             </p>
             <Button
               onClick={() => setIsCreateDialogOpen(false)}
-              className="w-full bg-primary hover:bg-primary/90"
+              className={cn('w-full', 'bg-primary', 'hover:bg-primary/90')}
             >
               Close
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Internships Dialog */}
+      <Dialog open={isInternshipsDialogOpen} onOpenChange={setIsInternshipsDialogOpen}>
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-4xl', 'max-h-[80vh]', 'overflow-y-auto')}>
+          <DialogHeader>
+            <DialogTitle>Company Internships</DialogTitle>
+          </DialogHeader>
+          {selectedCompany && (
+            <div className="space-y-4">
+              <div>
+                <Label className="text-muted-foreground">Company</Label>
+                <p className="text-white">{selectedCompany.companyName}</p>
+              </div>
+              {isLoadingInternships ? (
+                <div className={cn('flex', 'items-center', 'justify-center', 'py-12')}>
+                  <div className={cn('animate-spin', 'rounded-full', 'h-8', 'w-8', 'border-b-2', 'border-primary')}></div>
+                </div>
+              ) : companyInternships.length === 0 ? (
+                <div className={cn('text-center', 'py-12', 'text-muted-foreground')}>
+                  No internships posted by this company
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {companyInternships.map((internship) => (
+                    <Card key={internship.id} className={cn('glass-card', 'border-white/5')}>
+                      <CardContent className="p-4">
+                        <div className="space-y-2">
+                          <div className={cn('flex', 'justify-between', 'items-start')}>
+                            <h3 className={cn('text-white', 'font-medium')}>{internship.title}</h3>
+                            <span
+                              className={cn(
+                                "px-2 py-1 rounded-full text-xs font-medium",
+                                internship.status === 'approved'
+                                  ? "bg-green-500/20 text-green-500"
+                                  : internship.status === 'pending'
+                                  ? "bg-yellow-500/20 text-yellow-500"
+                                  : internship.status === 'rejected'
+                                  ? "bg-red-500/20 text-red-500"
+                                  : "bg-gray-500/20 text-gray-500"
+                              )}
+                            >
+                              {internship.status || 'Pending'}
+                            </span>
+                          </div>
+                          <p className={cn('text-muted-foreground', 'text-sm')}>{internship.description}</p>
+                          <div className={cn('flex', 'flex-wrap', 'gap-2', 'text-sm', 'text-muted-foreground')}>
+                            <span>📍 {internship.location}</span>
+                            <span>•</span>
+                            <span>{internship.type}</span>
+                            {internship.stipend && (
+                              <>
+                                <span>•</span>
+                                <span>💰 {internship.stipend}</span>
+                              </>
+                            )}
+                          </div>
+                          <div className={cn('flex', 'flex-wrap', 'gap-2', 'mt-2')}>
+                            {internship.requirements?.slice(0, 3).map((req, idx) => (
+                              <span
+                                key={idx}
+                                className={cn('px-2', 'py-1', 'bg-primary/20', 'text-primary', 'rounded-full', 'text-xs')}
+                              >
+                                {req}
+                              </span>
+                            ))}
+                            {internship.requirements && internship.requirements.length > 3 && (
+                              <span className={cn('text-muted-foreground', 'text-xs')}>
+                                +{internship.requirements.length - 3} more
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -2,41 +2,43 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { 
-  Users, 
-  Search, 
-  Plus, 
-  Eye, 
-  Edit, 
-  Ban, 
+import {
+  Users,
+  Search,
+  Plus,
+  Eye,
+  Edit,
+  Ban,
   Trash2,
   MoreVertical,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  ShieldCheck,
+  ShieldX
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from "@/components/ui/table";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogTrigger 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
 } from "@/components/ui/dialog";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
-  DropdownMenuTrigger 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -100,6 +102,19 @@ export default function StudentsManagement() {
     },
   });
 
+  // Verify/unverify student mutation
+  const verifyMutation = useMutation({
+    mutationFn: ({ userId, isVerified }: { userId: string; isVerified: boolean }) =>
+      updateStudentProfile(userId, { isVerified }),
+    onSuccess: () => {
+      toast.success("Student verification status updated");
+      queryClient.invalidateQueries({ queryKey: ["admin-students"] });
+    },
+    onError: () => {
+      toast.error("Failed to update student verification");
+    },
+  });
+
   const handleDelete = (userId: string) => {
     if (confirm("Are you sure you want to delete this student?")) {
       deleteMutation.mutate(userId);
@@ -108,6 +123,10 @@ export default function StudentsManagement() {
 
   const handleSuspend = (userId: string, currentStatus: boolean) => {
     suspendMutation.mutate({ userId, isActive: !currentStatus });
+  };
+
+  const handleVerify = (userId: string, currentStatus: boolean | undefined) => {
+    verifyMutation.mutate({ userId, isVerified: !(currentStatus ?? false) });
   };
 
   const handleView = (student: StudentProfile) => {
@@ -173,6 +192,7 @@ export default function StudentsManagement() {
                       <TableHead className="text-muted-foreground">Email</TableHead>
                       <TableHead className="text-muted-foreground">University</TableHead>
                       <TableHead className="text-muted-foreground">IRS Score</TableHead>
+                      <TableHead className="text-muted-foreground">Verification</TableHead>
                       <TableHead className="text-muted-foreground">Status</TableHead>
                       <TableHead className="text-muted-foreground">Created</TableHead>
                       <TableHead className="text-muted-foreground">Actions</TableHead>
@@ -192,6 +212,18 @@ export default function StudentsManagement() {
                         </TableCell>
                         <TableCell className="text-white">
                           {student.readinessScore?.total || 0}
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "px-2 py-1 rounded-full text-xs font-medium",
+                              student.isVerified
+                                ? "bg-green-500/20 text-green-500"
+                                : "bg-yellow-500/20 text-yellow-500"
+                            )}
+                          >
+                            {student.isVerified ? "Verified" : "Pending"}
+                          </span>
                         </TableCell>
                         <TableCell>
                           <span
@@ -229,6 +261,17 @@ export default function StudentsManagement() {
                               >
                                 <Edit className={cn('mr-2', 'h-4', 'w-4')} />
                                 Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleVerify(student.userId, student.isVerified)}
+                                className={cn('text-white', 'hover:bg-white/5')}
+                              >
+                                {student.isVerified ? (
+                                  <ShieldX className={cn('mr-2', 'h-4', 'w-4')} />
+                                ) : (
+                                  <ShieldCheck className={cn('mr-2', 'h-4', 'w-4')} />
+                                )}
+                                {student.isVerified ? "Unverify" : "Verify"}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => handleSuspend(student.userId, student.isActive ?? true)}
@@ -357,13 +400,13 @@ export default function StudentsManagement() {
 
       {/* Create Student Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white')}>
+        <DialogContent className={cn('bg-[#13131A]', 'border-white/10', 'text-white', 'max-w-2xl')}>
           <DialogHeader>
             <DialogTitle>Create New Student</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className={cn('text-sm', 'text-muted-foreground')}>
-              Student creation is handled through the registration process. This feature is for manual creation by admins only.
+              Manual student creation requires Firebase Admin SDK to create auth accounts. This feature is coming soon.
             </p>
             <Button
               onClick={() => setIsCreateDialogOpen(false)}

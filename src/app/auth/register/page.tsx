@@ -5,66 +5,128 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { GraduationCap, Building2, Github, Chrome, ArrowRight, Loader2, Sparkles, CheckCircle2 } from "lucide-react";
+import { GraduationCap, Github, Chrome, ArrowRight, Loader2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 import Link from "next/link";
-import { signInWithGoogle, signInWithGithub } from "@/lib/auth";
+import { signInWithGoogle, signInWithGithub, signUpWithEmail } from "@/lib/auth";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { toast } from "sonner";
+import { cn } from "../../../lib/utils";
+import { useAppStore } from "@/store/use-app-store";
 
 export default function RegisterPage() {
-  const [role, setRole] = useState<'student' | 'company'>('student');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isGithubLoading, setIsGithubLoading] = useState(false);
+  const [isEmailLoading, setIsEmailLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    fullName: '',
+    university: '',
+    email: '',
+    password: '',
+  });
+  const [error, setError] = useState('');
   const router = useRouter();
+  const { user, setUser } = useAppStore();
 
   const handleSocialAuth = async (provider: 'google' | 'github') => {
-    setIsLoading(true);
+    setError("");
     try {
-      if (provider === 'google') await signInWithGoogle(role);
-      if (provider === 'github') await signInWithGithub(role);
+      const role = 'student';
+      // Store role in sessionStorage for AuthProvider to use
+      sessionStorage.setItem('tempRole', role);
+
+      if (provider === 'google') {
+        setIsGoogleLoading(true);
+        await signInWithGoogle(role);
+      } else {
+        setIsGithubLoading(true);
+        await signInWithGithub(role);
+      }
       toast.success("Welcome to AntCode!");
-      router.push('/dashboard');
+      // Don't redirect - let auth provider handle it when user is loaded
     } catch (error: any) {
+      setError(error.message || "Authentication failed");
       toast.error(error.message || "Authentication failed");
+      sessionStorage.removeItem('tempRole');
     } finally {
-      setIsLoading(false);
+      if (provider === 'google') {
+        setIsGoogleLoading(false);
+      } else {
+        setIsGithubLoading(false);
+      }
+    }
+  };
+
+  const handleEmailSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!formData.email || !formData.password || !formData.fullName) {
+      setError("Please fill in all required fields");
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      setError("Password must be at least 6 characters");
+      return;
+    }
+
+    setIsEmailLoading(true);
+    setError("");
+    try {
+      const role = 'student';
+      // Store role in sessionStorage for AuthProvider to use
+      sessionStorage.setItem('tempRole', role);
+
+      await signUpWithEmail(
+        formData.email,
+        formData.password,
+        role,
+        formData.fullName
+      );
+      toast.success("Account created successfully!");
+      // Don't redirect - let auth provider handle it when user is loaded
+    } catch (error: any) {
+      setError(error.message || "Registration failed");
+      toast.error(error.message || "Registration failed");
+      sessionStorage.removeItem('tempRole');
+    } finally {
+      setIsEmailLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden">
+    <div className={cn('min-h-screen', 'flex', 'items-center', 'justify-center', 'p-6', 'relative', 'overflow-hidden')}>
       {/* Background Decorative Elements */}
-      <div className="absolute top-0 left-0 w-full h-full -z-10">
-        <div className="absolute top-[-10%] right-[-10%] w-[50%] h-[50%] bg-primary/20 rounded-full blur-[120px] animate-pulse" />
-        <div className="absolute bottom-[-10%] left-[-10%] w-[50%] h-[50%] bg-secondary/10 rounded-full blur-[120px] animate-pulse delay-1000" />
+      <div className={cn('absolute', 'top-0', 'left-0', 'w-full', 'h-full', '-z-10')}>
+        <div className={cn('absolute', 'top-[-10%]', 'right-[-10%]', 'w-[50%]', 'h-[50%]', 'bg-primary/20', 'rounded-full', 'blur-[120px]', 'animate-pulse')} />
+        <div className={cn('absolute', 'bottom-[-10%]', 'left-[-10%]', 'w-[50%]', 'h-[50%]', 'bg-secondary/10', 'rounded-full', 'blur-[120px]', 'animate-pulse', 'delay-1000')} />
       </div>
 
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+      <div className={cn('w-full', 'max-w-5xl', 'grid', 'grid-cols-1', 'lg:grid-cols-2', 'gap-12', 'items-center')}>
         {/* Left Side: Brand & Social Proof */}
         <motion.div 
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
-          className="hidden lg:flex flex-col space-y-8"
+          className={cn('hidden', 'lg:flex', 'flex-col', 'space-y-8')}
         >
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center">
-              <GraduationCap className="text-white w-6 h-6" />
+          <Link href="/" className={cn('flex', 'items-center', 'gap-2')}>
+            <div className={cn('w-10', 'h-10', 'bg-primary', 'rounded-xl', 'flex', 'items-center', 'justify-center')}>
+              <GraduationCap className={cn('text-white', 'w-6', 'h-6')} />
             </div>
-            <span className="text-3xl font-bold font-heading tracking-tighter">AntCode<span className="text-primary">.</span></span>
+            <span className={cn('text-3xl', 'font-bold', 'font-heading', 'tracking-tighter')}>AntCode<span className="text-primary">.</span></span>
           </Link>
 
           <div className="space-y-4">
-            <h1 className="text-5xl font-bold font-heading leading-tight">
-              Start your journey <br />
-              <span className="text-gradient">with the best teams.</span>
+            <h1 className={cn('text-5xl', 'font-bold', 'font-heading', 'leading-tight')}>
+              Launch your <br />
+              <span className="text-gradient">internship journey.</span>
             </h1>
-            <p className="text-muted-foreground text-lg max-w-md">
-              Whether you're a student looking to build experience or a company searching for top talent, AntCode is your launchpad.
+            <p className={cn('text-muted-foreground', 'text-lg', 'max-w-md')}>
+              Build your Skill Passport, get matched with top companies, and start your career with AntCode.
             </p>
           </div>
 
-          <div className="space-y-6 pt-4">
+          <div className={cn('space-y-6', 'pt-4')}>
             {[
               "Verified Skill Passport for all students",
               "Direct connection with industry leaders",
@@ -76,26 +138,26 @@ export default function RegisterPage() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 + i * 0.1 }}
-                className="flex items-center gap-3"
+                className={cn('flex', 'items-center', 'gap-3')}
               >
-                <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
-                  <CheckCircle2 className="text-primary w-4 h-4" />
+                <div className={cn('w-6', 'h-6', 'rounded-full', 'bg-primary/10', 'flex', 'items-center', 'justify-center')}>
+                  <CheckCircle2 className={cn('text-primary', 'w-4', 'h-4')} />
                 </div>
-                <span className="text-sm font-medium">{text}</span>
+                <span className={cn('text-sm', 'font-medium')}>{text}</span>
               </motion.div>
             ))}
           </div>
 
-          <div className="pt-8 flex items-center gap-4 border-t border-white/5">
-            <div className="flex -space-x-3">
+          <div className={cn('pt-8', 'flex', 'items-center', 'gap-4', 'border-t', 'border-white/5')}>
+            <div className={cn('flex', '-space-x-3')}>
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="w-10 h-10 rounded-full border-2 border-background bg-surface flex items-center justify-center text-xs font-bold">
+                <div key={i} className={cn('w-10', 'h-10', 'rounded-full', 'border-2', 'border-background', 'bg-surface', 'flex', 'items-center', 'justify-center', 'text-xs', 'font-bold')}>
                   {i}
                 </div>
               ))}
             </div>
-            <p className="text-sm text-muted-foreground">
-              <span className="text-white font-bold">1,200+</span> graduates placed this year
+            <p className={cn('text-sm', 'text-muted-foreground')}>
+              <span className={cn('text-white', 'font-bold')}>1,200+</span> graduates placed this year
             </p>
           </div>
         </motion.div>
@@ -106,112 +168,126 @@ export default function RegisterPage() {
           animate={{ opacity: 1, scale: 1 }}
           className="w-full"
         >
-          <Tabs defaultValue="student" onValueChange={(v) => setRole(v as any)} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-8 bg-white/5 border border-white/5 rounded-2xl p-1 h-16">
-              <TabsTrigger value="student" className="rounded-xl data-[state=active]:bg-primary data-[state=active]:shadow-lg transition-all h-full text-base font-bold">
-                <GraduationCap className="w-5 h-5 mr-2" /> I'm a Student
-              </TabsTrigger>
-              <TabsTrigger value="company" className="rounded-xl data-[state=active]:bg-primary data-[state=active]:shadow-lg transition-all h-full text-base font-bold">
-                <Building2 className="w-5 h-5 mr-2" /> I'm a Company
-              </TabsTrigger>
-            </TabsList>
-
-            <Card className="glass-card border-white/5 overflow-hidden shadow-[0_0_50px_-12px_rgba(124,58,237,0.25)]">
-              <CardHeader className="space-y-2 pb-6 text-center lg:text-left pt-10 px-10">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-2">
-                  <Sparkles size={14} /> GET STARTED FOR FREE
-                </div>
-                <CardTitle className="text-4xl font-heading tracking-tight">Create Account</CardTitle>
-                <CardDescription className="text-muted-foreground text-base">
-                  Join the most advanced internship ecosystem.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-6 px-10">
-                <div className="grid grid-cols-2 gap-4">
-                  <Button 
-                    variant="outline" 
-                    className="border-white/5 hover:bg-white/5 h-14 rounded-xl text-base font-bold" 
-                    onClick={() => handleSocialAuth('github')}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? <Loader2 className="animate-spin" /> : <Github className="mr-2 h-5 w-5" />}
-                    Github
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    className="border-white/5 hover:bg-white/5 h-14 rounded-xl text-base font-bold" 
-                    onClick={() => handleSocialAuth('google')}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? <Loader2 className="animate-spin" /> : <Chrome className="mr-2 h-5 w-5" />}
-                    Google
-                  </Button>
-                </div>
-                
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-white/5" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-[#13131A] px-2 text-muted-foreground font-bold tracking-widest">Or email registration</span>
-                  </div>
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.div 
-                    key={role}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="grid gap-4"
-                  >
-                    {role === 'student' ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="grid gap-2">
-                          <Label htmlFor="name">Full Name</Label>
-                          <Input id="name" placeholder="John Doe" className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                        </div>
-                        <div className="grid gap-2">
-                          <Label htmlFor="university">University</Label>
-                          <Input id="university" placeholder="Example University" className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="grid gap-2">
-                          <Label htmlFor="company-name">Company Name</Label>
-                          <Input id="company-name" placeholder="Acme Inc." className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                        </div>
-                        <div className="grid gap-2">
-                          <Label htmlFor="industry">Industry</Label>
-                          <Input id="industry" placeholder="Technology" className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                        </div>
-                      </div>
-                    )}
-                    <div className="grid gap-2">
-                      <Label htmlFor="email">Email Address</Label>
-                      <Input id="email" type="email" placeholder="m@example.com" className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                    </div>
-                    <div className="grid gap-2">
-                      <Label htmlFor="password">Password</Label>
-                      <Input id="password" type="password" className="bg-white/5 border-white/5 h-12 rounded-xl focus:ring-primary" />
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-              <CardFooter className="flex flex-col gap-6 px-10 pb-10 pt-4">
-                <Button className="w-full bg-primary hover:bg-primary/90 text-white h-14 text-xl font-bold rounded-xl shadow-xl shadow-primary/20">
-                  Create Account <ArrowRight className="ml-2 w-6 h-6" />
+          <Card className={cn('glass-card', 'border-white/5', 'overflow-hidden', 'shadow-[0_0_50px_-12px_rgba(124,58,237,0.25)]')}>
+            <CardHeader className={cn('space-y-2', 'pb-6', 'text-center', 'lg:text-left', 'pt-10', 'px-10')}>
+              
+              <CardTitle className={cn('text-4xl', 'font-heading', 'tracking-tight')}>Create Student Account</CardTitle>
+              <CardDescription className={cn('text-muted-foreground', 'text-base')}>
+                Join the most advanced internship ecosystem for students.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className={cn('grid', 'gap-6', 'px-10')}>
+              <div className={cn('grid', 'grid-cols-2', 'gap-4')}>
+                <Button
+                  variant="outline"
+                  className={cn('border-white/5', 'hover:bg-white/5', 'h-14', 'rounded-xl', 'text-base', 'font-bold')}
+                  onClick={() => handleSocialAuth('github')}
+                  disabled={isGithubLoading}
+                >
+                  {isGithubLoading ? <Loader2 className="animate-spin" /> : <Github className={cn('mr-2', 'h-5', 'w-5')} />}
+                  Github
                 </Button>
-                <div className="text-center text-sm text-muted-foreground font-medium">
-                  Already have an account?{" "}
-                  <Link href="/auth/login" className="text-primary hover:underline font-bold">
-                    Sign in
-                  </Link>
+                <Button
+                  variant="outline"
+                  className={cn('border-white/5', 'hover:bg-white/5', 'h-14', 'rounded-xl', 'text-base', 'font-bold')}
+                  onClick={() => handleSocialAuth('google')}
+                  disabled={isGoogleLoading}
+                >
+                  {isGoogleLoading ? <Loader2 className="animate-spin" /> : <Chrome className={cn('mr-2', 'h-5', 'w-5')} />}
+                  Google
+                </Button>
+              </div>
+
+              <div className="relative">
+                <div className={cn('absolute', 'inset-0', 'flex', 'items-center')}>
+                  <span className={cn('w-full', 'border-t', 'border-white/5')} />
                 </div>
-              </CardFooter>
-            </Card>
-          </Tabs>
+                <div className={cn('relative', 'flex', 'justify-center', 'text-xs', 'uppercase')}>
+                  <span className={cn('bg-[#13131A]', 'px-2', 'text-muted-foreground', 'font-bold', 'tracking-widest')}>Or email registration</span>
+                </div>
+              </div>
+
+              <form id="signup-form" onSubmit={handleEmailSignup}>
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={cn('grid', 'gap-4')}
+                >
+                  <div className={cn('grid', 'grid-cols-1', 'md:grid-cols-2', 'gap-4')}>
+                    <div className={cn('grid', 'gap-2')}>
+                      <Label htmlFor="name">Full Name</Label>
+                      <Input
+                        id="name"
+                        placeholder="John Doe"
+                        className={cn('bg-white/5', 'border-white/5', 'h-12', 'rounded-xl', 'focus:ring-primary')}
+                        value={formData.fullName}
+                        onChange={(e) => setFormData({...formData, fullName: e.target.value})}
+                        disabled={isEmailLoading}
+                      />
+                    </div>
+                    <div className={cn('grid', 'gap-2')}>
+                      <Label htmlFor="university">University</Label>
+                      <Input
+                        id="university"
+                        placeholder="Example University"
+                        className={cn('bg-white/5', 'border-white/5', 'h-12', 'rounded-xl', 'focus:ring-primary')}
+                        value={formData.university}
+                        onChange={(e) => setFormData({...formData, university: e.target.value})}
+                        disabled={isEmailLoading}
+                      />
+                    </div>
+                  </div>
+                  <div className={cn('grid', 'gap-2')}>
+                    <Label htmlFor="email">Email Address</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="m@example.com"
+                      className={cn('bg-white/5', 'border-white/5', 'h-12', 'rounded-xl', 'focus:ring-primary')}
+                      value={formData.email}
+                      onChange={(e) => setFormData({...formData, email: e.target.value})}
+                      disabled={isEmailLoading}
+                    />
+                  </div>
+                  <div className={cn('grid', 'gap-2')}>
+                    <Label htmlFor="password">Password</Label>
+                    <Input
+                      id="password"
+                      type="password"
+                      placeholder="Min. 6 characters"
+                      className={cn('bg-white/5', 'border-white/5', 'h-12', 'rounded-xl', 'focus:ring-primary')}
+                      value={formData.password}
+                      onChange={(e) => setFormData({...formData, password: e.target.value})}
+                      disabled={isEmailLoading}
+                    />
+                  </div>
+                  {error && (
+                    <div className={cn('flex', 'items-center', 'gap-2', 'text-sm', 'text-destructive', 'bg-destructive/10', 'p-3', 'rounded-lg')}>
+                      <AlertCircle size={16} />
+                      {error}
+                    </div>
+                  )}
+                </motion.div>
+              </form>
+            </CardContent>
+            <CardFooter className={cn('flex', 'flex-col', 'gap-6', 'px-10', 'pb-10', 'pt-4')}>
+              <Button
+                type="submit"
+                form="signup-form"
+                className={cn('w-full', 'bg-primary', 'hover:bg-primary/90', 'text-white', 'h-14', 'text-xl', 'font-bold', 'rounded-xl', 'shadow-xl', 'shadow-primary/20')}
+                disabled={isEmailLoading || !formData.email || !formData.password}
+              >
+                {isEmailLoading ? <Loader2 className={cn('animate-spin', 'mr-2')} /> : <ArrowRight className={cn('ml-2', 'w-6', 'h-6')} />}
+                Create Account
+              </Button>
+              <div className={cn('text-center', 'text-sm', 'text-muted-foreground', 'font-medium')}>
+                Already have an account?{" "}
+                <Link href="/auth/login" className={cn('text-primary', 'hover:underline', 'font-bold')}>
+                  Sign in
+                </Link>
+              </div>
+            </CardFooter>
+          </Card>
         </motion.div>
       </div>
     </div>

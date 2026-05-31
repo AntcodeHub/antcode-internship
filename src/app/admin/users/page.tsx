@@ -1,0 +1,395 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { 
+  Users, 
+  Search, 
+  Shield, 
+  Ban, 
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  UserCheck,
+  UserX
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { 
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from "@/components/ui/table";
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle 
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { collection, getDocs, doc, updateDoc, deleteDoc } from "firebase/firestore";
+import { db } from "@/lib/firestore";
+
+interface User {
+  uid: string;
+  email: string;
+  role: string;
+  displayName?: string;
+  isActive?: boolean;
+  createdAt?: any;
+}
+
+export default function UsersManagement() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+
+  const queryClient = useQueryClient();
+
+  // Fetch all users
+  const { data: users = [], isLoading } = useQuery({
+    queryKey: ["admin-users"],
+    queryFn: async () => {
+      const usersRef = collection(db, "users");
+      const querySnapshot = await getDocs(usersRef);
+      return querySnapshot.docs.map(
+        (d) => ({ uid: d.id, ...d.data() } as User)
+      );
+    },
+  });
+
+  // Filter users based on search and role
+  const filteredUsers = users.filter(user => {
+    const matchesSearch = 
+      user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      user.displayName?.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+    
+    return matchesSearch && matchesRole;
+  });
+
+  // Pagination
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const paginatedUsers = filteredUsers.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  // Change role mutation
+  const changeRoleMutation = useMutation({
+    mutationFn: async ({ userId, newRole }: { userId: string; newRole: string }) => {
+      const userRef = doc(db, "users", userId);
+      await updateDoc(userRef, { role: newRole });
+    },
+    onSuccess: () => {
+      toast.success("User role updated successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      setIsRoleDialogOpen(false);
+    },
+    onError: () => {
+      toast.error("Failed to update user role");
+    },
+  });
+
+  // Toggle account status mutation
+  const toggleStatusMutation = useMutation({
+    mutationFn: async ({ userId, isActive }: { userId: string; isActive: boolean }) => {
+      const userRef = doc(db, "users", userId);
+      await updateDoc(userRef, { isActive });
+    },
+    onSuccess: () => {
+      toast.success("Account status updated successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: () => {
+      toast.error("Failed to update account status");
+    },
+  });
+
+  // Delete user mutation
+  const deleteMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const userRef = doc(db, "users", userId);
+      await deleteDoc(userRef);
+    },
+    onSuccess: () => {
+      toast.success("User deleted successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: () => {
+      toast.error("Failed to delete user");
+    },
+  });
+
+  const handleDelete = (userId: string) => {
+    if (confirm("Are you sure you want to delete this user? This action cannot be undone.")) {
+      deleteMutation.mutate(userId);
+    }
+  };
+
+  const handleToggleStatus = (userId: string, currentStatus: boolean) => {
+    toggleStatusMutation.mutate({ userId, isActive: !currentStatus });
+  };
+
+  const handleChangeRole = (userId: string, newRole: string) => {
+    changeRoleMutation.mutate({ userId, newRole });
+  };
+
+  const getRoleColor = (role: string) => {
+    switch (role) {
+      case 'admin':
+        return 'bg-purple-500/20 text-purple-500';
+      case 'company':
+        return 'bg-blue-500/20 text-blue-500';
+      case 'student':
+        return 'bg-green-500/20 text-green-500';
+      case 'university':
+        return 'bg-yellow-500/20 text-yellow-500';
+      case 'mentor':
+        return 'bg-pink-500/20 text-pink-500';
+      default:
+        return 'bg-gray-500/20 text-gray-500';
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">User Management</h1>
+          <p className="text-muted-foreground">View and manage all user accounts</p>
+        </div>
+      </div>
+
+      {/* Search and Filter */}
+      <Card className="glass-card border-white/5">
+        <CardContent className="p-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+              <Input
+                placeholder="Search by email or name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 bg-white/5 border-white/10 text-white placeholder:text-muted-foreground"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant={roleFilter === 'all' ? 'default' : 'outline'}
+                onClick={() => setRoleFilter('all')}
+                className={roleFilter === 'all' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+              >
+                All
+              </Button>
+              <Button
+                variant={roleFilter === 'student' ? 'default' : 'outline'}
+                onClick={() => setRoleFilter('student')}
+                className={roleFilter === 'student' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+              >
+                Students
+              </Button>
+              <Button
+                variant={roleFilter === 'company' ? 'default' : 'outline'}
+                onClick={() => setRoleFilter('company')}
+                className={roleFilter === 'company' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+              >
+                Companies
+              </Button>
+              <Button
+                variant={roleFilter === 'admin' ? 'default' : 'outline'}
+                onClick={() => setRoleFilter('admin')}
+                className={roleFilter === 'admin' ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+              >
+                Admins
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Users Table */}
+      <Card className="glass-card border-white/5">
+        <CardContent className="p-6">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : paginatedUsers.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              No users found
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-white/10">
+                      <TableHead className="text-muted-foreground">Email</TableHead>
+                      <TableHead className="text-muted-foreground">Name</TableHead>
+                      <TableHead className="text-muted-foreground">Role</TableHead>
+                      <TableHead className="text-muted-foreground">Status</TableHead>
+                      <TableHead className="text-muted-foreground">Created</TableHead>
+                      <TableHead className="text-muted-foreground">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedUsers.map((user) => (
+                      <TableRow key={user.uid} className="border-white/5">
+                        <TableCell className="text-white font-medium">
+                          {user.email}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {user.displayName || "N/A"}
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "px-2 py-1 rounded-full text-xs font-medium",
+                              getRoleColor(user.role)
+                            )}
+                          >
+                            {user.role}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "px-2 py-1 rounded-full text-xs font-medium",
+                              user.isActive
+                                ? "bg-green-500/20 text-green-500"
+                                : "bg-red-500/20 text-red-500"
+                            )}
+                          >
+                            {user.isActive ? "Active" : "Disabled"}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {user.createdAt?.toDate().toLocaleDateString() || "N/A"}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedUser(user);
+                                setIsRoleDialogOpen(true);
+                              }}
+                              className="text-white hover:bg-white/5"
+                            >
+                              <Shield className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleToggleStatus(user.uid, user.isActive || true)}
+                              className="text-white hover:bg-white/5"
+                            >
+                              {user.isActive ? (
+                                <UserX className="h-4 w-4" />
+                              ) : (
+                                <UserCheck className="h-4 w-4" />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(user.uid)}
+                              className="text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex items-center justify-between mt-6">
+                <p className="text-sm text-muted-foreground">
+                  Showing {((currentPage - 1) * itemsPerPage) + 1} to{" "}
+                  {Math.min(currentPage * itemsPerPage, filteredUsers.length)} of{" "}
+                  {filteredUsers.length} users
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="border-white/10 hover:bg-white/5"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-white">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                    className="border-white/10 hover:bg-white/5"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Change Role Dialog */}
+      <Dialog open={isRoleDialogOpen} onOpenChange={setIsRoleDialogOpen}>
+        <DialogContent className="bg-[#13131A] border-white/10 text-white">
+          <DialogHeader>
+            <DialogTitle>Change User Role</DialogTitle>
+          </DialogHeader>
+          {selectedUser && (
+            <div className="space-y-4">
+              <div>
+                <Label className="text-muted-foreground">Email</Label>
+                <p className="text-white">{selectedUser.email}</p>
+              </div>
+              <div>
+                <Label className="text-muted-foreground">Current Role</Label>
+                <p className="text-white">{selectedUser.role}</p>
+              </div>
+              <div>
+                <Label className="text-muted-foreground">New Role</Label>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {['student', 'company', 'admin', 'university', 'mentor'].map((role) => (
+                    <Button
+                      key={role}
+                      variant={selectedUser.role === role ? 'default' : 'outline'}
+                      onClick={() => handleChangeRole(selectedUser.uid, role)}
+                      className={selectedUser.role === role ? 'bg-primary' : 'border-white/10 hover:bg-white/5'}
+                    >
+                      {role.charAt(0).toUpperCase() + role.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

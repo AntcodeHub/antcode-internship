@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { 
   Trophy, 
@@ -15,17 +16,39 @@ import {
   Flame,
   Globe
 } from "lucide-react";
+import { StudentProfile } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
 export default function ChallengesPage() {
-  const leaderboard = [
-    { rank: 1, name: "Sarah Connor", score: 2850, tier: "Diamond", img: "S" },
-    { rank: 2, name: "Marcus Wright", score: 2720, tier: "Diamond", img: "M" },
-    { rank: 3, name: "Kyle Reese", score: 2680, tier: "Platinum", img: "K" },
-    { rank: 4, name: "John Connor", score: 2590, tier: "Platinum", img: "J" },
-  ];
+  const [leaderboard, setLeaderboard] = useState<(StudentProfile & { rank: number; rankChange: number })[]>([]);
+  const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [isLive, setIsLive] = useState(false);
+
+  useEffect(() => {
+    const fetchLeaderboard = async () => {
+      try {
+        const response = await fetch("/api/leaderboard?limit=10");
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.json();
+        setLeaderboard(data.leaderboard);
+        setLastUpdated(data.lastUpdated);
+        setIsLive(true);
+      } catch (error) {
+        console.error("Failed to fetch leaderboard:", error);
+      }
+    };
+    
+    fetchLeaderboard();
+    
+    // Auto-refresh every 30 seconds for live updates
+    const interval = setInterval(fetchLeaderboard, 30000);
+    
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <div className="space-y-10">
@@ -57,7 +80,7 @@ export default function ChallengesPage() {
             Active Challenges <Zap size={18} className="text-warning" />
           </h2>
           
-          <Card className="glass-card border-white/5 bg-gradient-to-r from-primary/10 to-transparent relative overflow-hidden group">
+          <Card className="glass-card border-white/5 bg-linear-to-r from-primary/10 to-transparent relative overflow-hidden group">
             <div className="absolute top-0 right-0 p-8 opacity-10 group-hover:scale-110 transition-transform">
               <Star size={120} />
             </div>
@@ -118,6 +141,7 @@ export default function ChallengesPage() {
         <div className="space-y-6">
           <h2 className="text-xl font-bold font-heading uppercase tracking-widest flex items-center gap-2">
             Global Leaderboard <Crown size={18} className="text-warning" />
+            {isLive && <span className="text-[10px] text-success font-bold">● LIVE</span>}
           </h2>
 
           <Card className="glass-card border-white/5">
@@ -133,29 +157,41 @@ export default function ChallengesPage() {
                       }`}>
                         {user.rank}
                       </div>
-                      <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center font-bold text-primary">
-                        {user.img}
+                      <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center font-bold text-primary overflow-hidden">
+                        {user.profilePicture ? (
+                          <img src={user.profilePicture} alt={user.fullName} className="w-full h-full object-cover" />
+                        ) : (
+                          user.fullName.charAt(0)
+                        )}
                       </div>
                       <div>
-                        <p className="text-sm font-bold">{user.name}</p>
+                        <p className="text-sm font-bold">{user.fullName}</p>
                         <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">{user.tier}</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-primary">{user.score.toLocaleString()}</p>
+                      <p className="text-sm font-bold text-primary">{user.readinessScore.total.toLocaleString()}</p>
                       <p className="text-[10px] text-muted-foreground">POINTS</p>
+                      {user.rankChange !== 0 && (
+                        <p className={`text-[10px] font-bold ${user.rankChange > 0 ? 'text-success' : 'text-danger'}`}>
+                          {user.rankChange > 0 ? '↑' : '↓'} {Math.abs(user.rankChange)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
               <div className="p-4 bg-primary/5 border-t border-white/5">
+                <p className="text-[10px] text-muted-foreground text-center mb-2">
+                  Updated: {lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : 'Loading...'}
+                </p>
                 <Button variant="ghost" className="w-full text-xs text-primary font-bold">Show Full Leaderboard</Button>
               </div>
             </CardContent>
           </Card>
 
           {/* Hall of Fame Preview */}
-          <Card className="glass-card border-white/5 bg-gradient-to-br from-surface to-background p-6 space-y-4">
+          <Card className="glass-card border-white/5 bg-linear-to-br from-surface to-background p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Award className="text-success" size={20} />
               <h3 className="font-bold">Hall of Fame</h3>

@@ -10,11 +10,21 @@ export interface InternshipReadinessScore {
   consistency: number; // 0-100
 }
 
+export type ApplicationStatus =
+  | 'Applied'
+  | 'Under Review'
+  | 'Interview'
+  | 'Accepted'
+  | 'Rejected';
+
 export interface StudentProfile {
   userId: string;
   fullName: string;
   username?: string;
+  email?: string;
+  
   university: string;
+  region?: string;
   department: string;
   level: string;
   bio?: string;
@@ -34,6 +44,8 @@ export interface StudentProfile {
   readinessScore: InternshipReadinessScore;
   tier: ReputationTier;
   verifiedCertifications: string[];
+  isActive?: boolean;
+  createdAt?: any;
 }
 
 export interface Assessment {
@@ -71,6 +83,11 @@ export interface Company {
   location: string;
   logo?: string;
   verified: boolean;
+  email?: string;
+  companySize?: string;
+  isActive?: boolean;
+  isVerified?: boolean;
+  createdAt?: any;
 }
 
 export interface Internship {
@@ -86,12 +103,65 @@ export interface Internship {
   stipend?: string;
   deadline: any;
   createdAt: any;
+  status?: 'pending' | 'approved' | 'rejected' | 'closed';
 }
 
 export interface Application {
   id: string;
   internshipId: string;
+  companyId: string;
   studentId: string;
-  status: 'Applied' | 'Under Review' | 'Interview' | 'Accepted' | 'Rejected';
+  status: ApplicationStatus;
   appliedAt: any;
+  updatedAt?: any;
+  interviewScheduledAt?: any;
+  interviewMeetingLink?: string;
+  interviewNotes?: string;
+  recruiterNotes?: string;
+}
+
+export interface UniversityPartner {
+  userId: string;
+  institutionName: string;
+  region?: string;
+}
+
+export interface UniversityPlacementStats {
+  institutionName: string;
+  totalStudents: number;
+  studentsWithApplications: number;
+  placementRate: number;
+  averageReadinessScore: number;
+  acceptedCount: number;
+  interviewCount: number;
+  byDepartment: { department: string; count: number; avgIrs: number }[];
+}
+
+export type NotificationType =
+  | 'application_update'
+  | 'challenge_invitation'
+  | 'rank_change'
+  | 'team_match'
+  | 'assessment_result'
+  | 'interview_scheduled'
+  | 'message';
+
+export interface Notification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  link?: string;
+  read: boolean;
+  createdAt: any;
+  metadata?: {
+    applicationId?: string;
+    challengeId?: string;
+    previousRank?: number;
+    newRank?: number;
+    matchId?: string;
+    assessmentId?: string;
+    score?: number;
+  };
 }

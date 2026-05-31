@@ -39,10 +39,13 @@ const profileSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters").optional(),
   bio: z.string().max(500, "Bio is too long"),
   university: z.string().min(2, "University is required"),
+  region: z.string().optional(),
   department: z.string().min(2, "Department is required"),
   level: z.string().min(1, "Academic level is required"),
   githubUrl: z.string().url("Invalid GitHub URL").or(z.literal("")).optional(),
   linkedinUrl: z.string().url("Invalid LinkedIn URL").or(z.literal("")).optional(),
+  twitterUrl: z.string().url("Invalid Twitter URL").or(z.literal("")).optional(),
+  profilePicture: z.string().url("Invalid profile picture URL").or(z.literal("")).optional(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -71,8 +74,13 @@ export default function SettingsPage() {
       fullName: "",
       bio: "",
       university: "",
+      region: "",
       department: "",
       level: "",
+      githubUrl: "",
+      linkedinUrl: "",
+      twitterUrl: "",
+      profilePicture: "",
     },
   });
 
@@ -83,10 +91,13 @@ export default function SettingsPage() {
         username: profile.username || "",
         bio: profile.bio || "",
         university: profile.university || "",
+        region: profile.region || "",
         department: profile.department || "",
         level: profile.level || "",
         githubUrl: profile.githubUrl || "",
         linkedinUrl: profile.linkedinUrl || "",
+        twitterUrl: profile.twitterUrl || "",
+        profilePicture: profile.profilePicture || "",
       });
       setSkills(profile.skills || []);
     }
@@ -175,6 +186,17 @@ export default function SettingsPage() {
                 </div>
                 {errors.username && <p className="text-xs text-danger font-medium">{errors.username.message}</p>}
               </div>
+
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="profilePicture">Profile Picture URL</Label>
+                <Input 
+                  id="profilePicture" 
+                  {...register("profilePicture")} 
+                  placeholder="https://example.com/your-photo.jpg"
+                  className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+                />
+                {errors.profilePicture && <p className="text-xs text-danger font-medium">{errors.profilePicture.message}</p>}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -221,6 +243,17 @@ export default function SettingsPage() {
               />
               {errors.linkedinUrl && <p className="text-xs text-danger font-medium">{errors.linkedinUrl.message}</p>}
             </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="twitterUrl">Twitter/X Profile URL</Label>
+              <Input 
+                id="twitterUrl" 
+                {...register("twitterUrl")} 
+                placeholder="https://twitter.com/yourusername"
+                className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+              />
+              {errors.twitterUrl && <p className="text-xs text-danger font-medium">{errors.twitterUrl.message}</p>}
+            </div>
           </CardContent>
         </Card>
 
@@ -240,6 +273,17 @@ export default function SettingsPage() {
                 className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
               />
               {errors.university && <p className="text-xs text-danger font-medium">{errors.university.message}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="region">Region / City</Label>
+              <Input 
+                id="region" 
+                {...register("region")} 
+                className="bg-white/5 border-white/10 h-12 rounded-xl focus:border-primary/50 transition-all" 
+                placeholder="e.g., Douala, Cameroon"
+              />
+              {errors.region && <p className="text-xs text-danger font-medium">{errors.region.message}</p>}
             </div>
 
             <div className="space-y-2">

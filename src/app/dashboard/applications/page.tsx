@@ -46,7 +46,7 @@ export default function ApplicationsPage() {
   });
 
   const internshipQueries = useQueries({
-    queries: (applications || []).map((app) => ({
+    queries: (applications || []).map((app: Application) => ({
       queryKey: ["internship", app.internshipId],
       queryFn: () => getInternshipById(app.internshipId),
     })),
@@ -54,7 +54,7 @@ export default function ApplicationsPage() {
 
   const isLoading = appsLoading || internshipQueries.some(q => q.isLoading);
 
-  const filteredApps = applications?.filter(app => filter === 'All' || app.status === filter);
+  const filteredApps = applications?.filter((app: Application) => filter === 'All' || app.status === filter);
 
   if (isLoading) {
     return (
@@ -101,8 +101,8 @@ export default function ApplicationsPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6">
-        {filteredApps?.map((app, i) => {
-          const internship = internshipQueries.find(q => q.data?.id === app.internshipId)?.data as Internship | null;
+        {filteredApps?.map((app: Application, i: number) => {
+          const internship = internshipQueries.find((q: any) => q.data?.id === app.internshipId)?.data as Internship | null;
           
           return (
             <motion.div
@@ -152,7 +152,14 @@ export default function ApplicationsPage() {
                        </div>
                        <div className="space-y-1">
                           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Next Step</p>
-                          <p className="text-sm font-medium flex items-center gap-1.5"><Clock size={14} className="text-warning" /> {app.status === 'Applied' ? 'Screening' : 'Awaiting Action'}</p>
+                          <p className="text-sm font-medium flex items-center gap-1.5">
+                            <Clock size={14} className="text-warning" />
+                            {app.status === "Interview" && app.interviewScheduledAt
+                              ? `Interview ${app.interviewScheduledAt?.toDate ? app.interviewScheduledAt.toDate().toLocaleString() : "scheduled"}`
+                              : app.status === "Applied"
+                                ? "Screening"
+                                : "Awaiting Action"}
+                          </p>
                        </div>
                     </div>
                   </div>

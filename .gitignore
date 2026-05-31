@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+firestore.rules
 
 # next.js
 /.next/

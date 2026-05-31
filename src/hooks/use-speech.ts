@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type SpeechRecognitionConstructor = new () => SpeechRecognition;
-
 function getSpeechRecognition(): SpeechRecognitionConstructor | null {
   if (typeof window === "undefined") return null;
   const w = window as Window & {
@@ -58,7 +56,7 @@ export function useSpeech() {
     recognition.interimResults = true;
     recognition.lang = "en-US";
 
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
+    recognition.onresult = (event) => {
       let combined = "";
       for (let i = 0; i < event.results.length; i++) {
         combined += event.results[i][0].transcript;

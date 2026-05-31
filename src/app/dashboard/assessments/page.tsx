@@ -98,15 +98,6 @@ export default function AssessmentsPage() {
   const irs = profile ? calculateIRS(profile) : { total: 0 };
   const currentTier = getReputationTier(irs.total);
 
-  const mutation = useMutation({
-    mutationFn: (assessment: typeof ALL_ASSESSMENTS[0]) => 
-      submitAssessmentResult(user?.id as string, assessment.id, 85, assessment.skill), // Mocking a pass with 85%
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["student-profile", user?.id] });
-      toast.success("Assessment completed! Your Skill Passport has been updated.");
-    },
-  });
-
   const isLocked = (minTier: string) => {
     const tiers = ["Bronze", "Silver", "Gold", "Platinum", "Diamond"];
     return tiers.indexOf(currentTier) < tiers.indexOf(minTier);
@@ -213,7 +204,7 @@ export default function AssessmentsPage() {
                 <CardFooter className="pt-0">
                   <Button 
                     render={(!locked && !completed) ? <Link href={`/dashboard/assessments/${test.id}`} /> : undefined}
-                    disabled={locked || completed || mutation.isPending}
+                    disabled={locked || completed}
                     className={`w-full font-bold h-12 rounded-xl transition-all ${
                       completed ? "bg-white/5 text-muted-foreground" : "bg-primary text-white hover:bg-primary/90 shadow-lg shadow-primary/10"
                     }`}

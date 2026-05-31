@@ -1,13 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { 
-  Trophy, 
-  Target, 
-  Brain, 
-  Users, 
-  Zap, 
-  ShieldCheck, 
+import {
+  Trophy,
+  Target,
+  Brain,
+  Users,
+  Zap,
+  ShieldCheck,
   ChevronRight,
   TrendingUp,
   Award,
@@ -23,18 +25,37 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
 import { useAppStore } from "@/store/use-app-store";
-import { useQuery } from "@tanstack/react-query";
-import { getStudentProfile } from "@/lib/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { calculateIRS, getReputationTier } from "@/lib/irs";
+import { StudentProfile } from "@/types";
 
 export default function StudentDashboardV2() {
   const { user } = useAppStore();
+  const router = useRouter();
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const { data: profile, isLoading } = useQuery({
-    queryKey: ["student-profile", user?.id],
-    queryFn: () => getStudentProfile(user?.id as string),
-    enabled: !!user?.id,
-  });
+  useEffect(() => {
+    if (user?.role === "company") router.replace("/dashboard/company");
+    if (user?.role === "university") router.replace("/dashboard/university");
+  }, [user?.role, router]);
+
+  // Real-time listener for student profile
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const unsubscribe = onSnapshot(doc(db, 'student_profiles', user.id), (snapshot) => {
+      if (snapshot.exists()) {
+        setProfile(snapshot.data() as StudentProfile);
+      } else {
+        setProfile(null);
+      }
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user?.id]);
 
   const irs = profile ? calculateIRS(profile) : {
     total: 0,
